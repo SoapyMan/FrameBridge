@@ -29,6 +29,9 @@ class UInputSink : public KeySink {
     std::set<std::uint16_t> held_;
 };
 
+// /dev/input/eventN of the uinput device behind `fd`; empty if unknown.
+std::filesystem::path uinput_event_node(int fd);
+
 // Highest evdev code the device declares and accepts.
 inline constexpr std::uint16_t max_key_code = 248; // KEY_MICMUTE
 

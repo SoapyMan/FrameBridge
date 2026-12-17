@@ -37,7 +37,10 @@ $steps = @(
 )
 if ($SelfTest) { $steps += './build/fk-remote-agent --self-test' }
 if (-not $NoInstall) {
-    $steps += 'cmake --install build > /dev/null'
+    # A new file renamed over the old one: an agent still running keeps its
+    # copy, where writing into the running file would fail ("text file busy").
+    $steps += 'install -D -m 755 build/fk-remote-agent $HOME/.local/bin/fk-remote-agent.new'
+    $steps += 'mv -f $HOME/.local/bin/fk-remote-agent.new $HOME/.local/bin/fk-remote-agent'
     $steps += '$HOME/.local/bin/fk-remote-agent --version'
 }
 $steps += "cd / && rm -rf $dir"

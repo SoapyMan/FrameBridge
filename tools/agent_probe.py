@@ -16,7 +16,8 @@ import threading
 import time
 
 AGENT = "~/.local/bin/fk-remote-agent"
-KEY, HEARTBEAT, RELEASE_ALL, CLIPBOARD, SETTINGS, STATUS = 1, 2, 3, 10, 12, 30
+KEY, HEARTBEAT, RELEASE_ALL, MOUSE_MOVE, MOUSE_WHEEL, MOUSE_BUTTON = 1, 2, 3, 4, 5, 6
+CLIPBOARD, SETTINGS, STATUS = 10, 12, 30
 
 
 def frame(kind, payload=b""):
@@ -27,7 +28,7 @@ class Agent:
     def __init__(self, host, name):
         self.name = name
         self.process = subprocess.Popen(
-            ["ssh", "-T", "-o", "BatchMode=yes", host, AGENT + " --keys none"],
+            ["ssh", "-T", "-o", "BatchMode=yes", host, AGENT + " --keys none --mouse none"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.frames = queue.Queue()
         self.process.stdin.write(b"FKREMOTE 2\n")
@@ -77,6 +78,9 @@ def main():
         raise SystemExit("A sent no heartbeat")
     for code, value in ((42, 1), (30, 1), (30, 0), (42, 0)):  # Shift+A into the null sink
         a.send(frame(KEY, struct.pack("<HB", code, value)))
+    a.send(frame(MOUSE_MOVE, struct.pack("<hh", -4, 7)))  # into the null mouse
+    a.send(frame(MOUSE_BUTTON, struct.pack("<HB", 0x110, 1)))
+    a.send(frame(MOUSE_WHEEL, struct.pack("<hh", 120, 0)))
     a.send(frame(RELEASE_ALL))
     marker = "fk-remote probe " + secrets.token_hex(4) + " Привет"
     time.sleep(0.5)
@@ -87,7 +91,11 @@ def main():
         payload = b.wait_for(CLIPBOARD, deadline - time.time())
         ok = payload is not None and payload[8:].decode() == marker
     print("clipboard round trip:", "OK" if ok else "FAILED")
-    print("A log:", a.close().strip().replace("\n", " | "))
+    a_log = a.close()
+    mouse_ok = "mouse goes to none" in a_log
+    print("mouse frames:", "OK" if mouse_ok else "FAILED")
+    ok = ok and mouse_ok
+    print("A log:", a_log.strip().replace("\n", " | "))
     print("B log:", b.close().strip().replace("\n", " | "))
     return 0 if ok else 1
 

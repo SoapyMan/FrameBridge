@@ -35,8 +35,30 @@ const char* mode_name(ClipboardMode mode) {
 
 } // namespace
 
-Session::Session(int in, int out, KeySink& keys, Clipboard* clipboard)
-    : in_(in), out_(out), keys_(keys), clipboard_(clipboard) {}
+Session::Session(int in, int out, KeySink& keys, Clipboard* clipboard, MouseFactory mouse)
+    : in_(in), out_(out), keys_(keys), clipboard_(clipboard), make_mouse_(std::move(mouse)) {}
+
+MouseSink* Session::mouse() {
+    if (!mouse_ && make_mouse_ && !mouse_failed_) {
+        try {
+            mouse_ = make_mouse_();
+            std::cerr << "fk-remote-agent: mouse goes to " << mouse_->name() << '\n';
+            status(0, "mouse: " + mouse_->name());
+        } catch (const std::exception& error) {
+            mouse_failed_ = true; // said once; mouse frames are then dropped
+            std::cerr << "fk-remote-agent: no mouse: " << error.what() << '\n';
+            status(2, std::string("no mouse: ") + error.what());
+        }
+    }
+    return mouse_.get();
+}
+
+void Session::release_all() {
+    keys_.release_all();
+    if (mouse_) {
+        mouse_->release_all();
+    }
+}
 
 bool Session::write_all(const void* data, std::size_t size) {
     const auto* bytes = static_cast<const char*>(data);
@@ -128,7 +150,30 @@ bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_
         }
         return true;
     case FKR_RELEASE_ALL:
-        keys_.release_all();
+        release_all();
+        return true;
+    case FKR_MOUSE_MOVE:
+        if (length >= 4) {
+            if (auto* pointer = mouse()) {
+                pointer->move(static_cast<std::int16_t>(fkr_get_u16(payload)),
+                              static_cast<std::int16_t>(fkr_get_u16(payload + 2)));
+            }
+        }
+        return true;
+    case FKR_MOUSE_WHEEL:
+        if (length >= 4) {
+            if (auto* pointer = mouse()) {
+                pointer->wheel(static_cast<std::int16_t>(fkr_get_u16(payload)),
+                               static_cast<std::int16_t>(fkr_get_u16(payload + 2)));
+            }
+        }
+        return true;
+    case FKR_MOUSE_BUTTON:
+        if (length >= 3) {
+            if (auto* pointer = mouse()) {
+                pointer->button(fkr_get_u16(payload), payload[2] != 0);
+            }
+        }
         return true;
     case FKR_CLIPBOARD:
         if (length >= 8 && clipboard_ &&
@@ -172,18 +217,18 @@ int Session::run() {
         }
         const int ready = ::poll(descriptors.data(), descriptors.size(), 100);
         if (ready < 0 && errno != EINTR) {
-            keys_.release_all();
+            release_all();
             return 1;
         }
         if (descriptors[0].revents & (POLLIN | POLLHUP | POLLERR)) {
             const auto got = ::read(in_, buffer.data(), buffer.size());
             if (got == 0) {
-                keys_.release_all();
+                release_all();
                 std::cerr << "fk-remote-agent: peer closed\n";
                 return 0;
             }
             if (got < 0 && errno != EINTR && errno != EAGAIN) {
-                keys_.release_all();
+                release_all();
                 return 1;
             }
             if (got > 0) {
@@ -200,7 +245,7 @@ int Session::run() {
                                                    &frame, &length);
                     at += used;
                     if (result == FKR_ERROR) {
-                        keys_.release_all();
+                        release_all();
                         status(2, "oversized frame");
                         return 1;
                     }
@@ -218,7 +263,7 @@ int Session::run() {
                 fkr_put_u64(reinterpret_cast<std::uint8_t*>(frame.data()), ++clipboard_seq_);
                 frame += *text;
                 if (!send(FKR_CLIPBOARD, frame.data(), static_cast<std::uint32_t>(frame.size()))) {
-                    keys_.release_all();
+                    release_all();
                     return 1;
                 }
                 last_sent = Clock::now();
@@ -233,13 +278,13 @@ int Session::run() {
             }
         }
         if (!quiet && seconds_since(last_received) * 1000 > FKR_TIMEOUT_MS) {
-            keys_.release_all(); // the PC went quiet: nothing may stay held
+            release_all(); // the PC went quiet: nothing may stay held
             quiet = true;
             std::cerr << "fk-remote-agent: peer silent, keys released\n";
         }
         if (seconds_since(last_sent) * 1000 >= FKR_HEARTBEAT_MS) {
             if (!send(FKR_HEARTBEAT, nullptr, 0)) {
-                keys_.release_all();
+                release_all();
                 return 1;
             }
             last_sent = Clock::now();

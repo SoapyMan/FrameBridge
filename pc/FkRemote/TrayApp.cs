@@ -11,6 +11,8 @@ sealed class TrayApp : ApplicationContext
     readonly Settings settings_;
     readonly AgentLink link_;
     readonly KeyboardCapture capture_;
+    readonly MouseCapture mouse_;
+    readonly ToolStripMenuItem mouseItem_ = new("Захватывать и мышь");
     readonly ClipboardSync clipboard_;
     readonly NotifyIcon tray_;
     readonly SynchronizationContext ui_;
@@ -39,6 +41,10 @@ sealed class TrayApp : ApplicationContext
         };
 
         capture_.Key += (code, down) => link_.Send(Protocol.KeyFrame(code, down));
+        mouse_ = new MouseCapture { Sensitivity = settings_.MouseSensitivity };
+        mouse_.Moved += (dx, dy) => link_.Send(Protocol.PairFrame(Protocol.MouseMove, dx, dy));
+        mouse_.Wheel += (v, h) => link_.Send(Protocol.PairFrame(Protocol.MouseWheel, v, h));
+        mouse_.Button += (button, down) => link_.Send(Protocol.ButtonFrame(button, down));
         capture_.HotkeyPressed += () => SetCapture(!capture_.Capturing);
         link_.StateChanged += state => ui_.Post(_ => OnLinkState(state), null);
         link_.StatusReceived += text => ui_.Post(_ => { agentStatus_ = text; UpdateUi(); }, null);
@@ -101,6 +107,8 @@ sealed class TrayApp : ApplicationContext
                 clipboard_.SendCurrent(true);
             }
         });
+        mouseItem_.Click += (_, _) => SetMouseCapture(!settings_.CaptureMouse);
+        menu.Items.Add(mouseItem_);
         menu.Items.Add(clipboard);
 
         var indicator = new ToolStripMenuItem("Показывать захват");
@@ -150,6 +158,19 @@ sealed class TrayApp : ApplicationContext
         UpdateUi();
     }
 
+    void SetMouseCapture(bool on)
+    {
+        settings_.CaptureMouse = on;
+        settings_.Save();
+        if (capture_.Capturing)
+        {
+            mouse_.SetCapturing(on);
+            link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));
+            Indicate(true);
+        }
+        UpdateUi();
+    }
+
     void SetIndicatorMode(IndicatorMode mode)
     {
         settings_.CaptureIndicator = mode;
@@ -169,7 +190,7 @@ sealed class TrayApp : ApplicationContext
         switch (settings_.CaptureIndicator)
         {
         case IndicatorMode.Overlay when capturing:
-            indicator_.ShowCapturing(hotkey);
+            indicator_.ShowCapturing(hotkey, settings_.CaptureMouse);
             break;
         case IndicatorMode.Overlay when lost:
             indicator_.ShowMessage("Связь с Frame потеряна", "Клавиатура снова работает на ПК", 3000, true);
@@ -179,7 +200,8 @@ sealed class TrayApp : ApplicationContext
             break;
         case IndicatorMode.Notification:
             tray_.ShowBalloonTip(capturing ? 3000 : 1500, "FK Remote",
-                capturing ? "Клавиатура печатает во Frame. Вернуть ПК: " + hotkey
+                capturing ? (settings_.CaptureMouse ? "Клавиатура и мышь управляют Frame. Вернуть ПК: "
+                                                    : "Клавиатура печатает во Frame. Вернуть ПК: ") + hotkey
                 : lost ? "Связь с Frame потеряна, клавиатура снова на ПК"
                        : "Клавиатура снова на ПК",
                 lost ? ToolTipIcon.Warning : ToolTipIcon.Info);
@@ -199,6 +221,7 @@ sealed class TrayApp : ApplicationContext
             return;
         }
         capture_.SetCapturing(on);
+        mouse_.SetCapturing(on && settings_.CaptureMouse);
         link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));
         Log.Write(on ? "capture on" : "capture off");
         Indicate(on);
@@ -214,6 +237,7 @@ sealed class TrayApp : ApplicationContext
                 Indicate(false, lost: true);
             }
             capture_.SetCapturing(false); // never swallow keys that go nowhere
+            mouse_.SetCapturing(false);
             agentStatus_ = "";
         }
         UpdateUi();
@@ -242,6 +266,7 @@ sealed class TrayApp : ApplicationContext
         {
             item.Checked = settings_.CaptureIndicator == mode;
         }
+        mouseItem_.Checked = settings_.CaptureMouse;
         autostartItem_.Checked = Autostart.Enabled;
         var tip = capture_.Capturing ? "FK Remote: клавиатура печатает во Frame" : "FK Remote: " + state;
         tray_.Text = tip.Length > 63 ? tip[..63] : tip;
@@ -277,8 +302,10 @@ sealed class TrayApp : ApplicationContext
     protected override void ExitThreadCore()
     {
         capture_.SetCapturing(false);
+        mouse_.SetCapturing(false);
         link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));
         tray_.Visible = false;
+        mouse_.Dispose();
         indicator_.Dispose();
         capture_.Dispose();
         clipboard_.Dispose();

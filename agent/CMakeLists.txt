@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(fk-remote-agent VERSION 0.1.0 LANGUAGES C CXX)
+project(fk-remote-agent VERSION 0.2.0 LANGUAGES C CXX)
 
 # A standalone project, independent of Full Keyboard's build: it needs only
 # libxcb (with XFixes and XRes) and the kernel's uinput header.
@@ -19,6 +19,7 @@ target_include_directories(fkremote_protocol PUBLIC ../protocol)
 add_executable(fk-remote-agent
     src/main.cpp
     src/session.cpp
+    src/uinput_mouse.cpp
     src/uinput_sink.cpp
     src/x11_clipboard.cpp)
 target_compile_options(fk-remote-agent PRIVATE -Wall -Wextra)

@@ -37,8 +37,18 @@ enum fkr_type {
     FKR_KEY = 1,
     /* both ways, empty: sent at least every FKR_HEARTBEAT_MS. */
     FKR_HEARTBEAT = 2,
-    /* client -> server, empty: release every key this client holds. */
+    /* client -> server, empty: release every key and mouse button this
+     * client holds. */
     FKR_RELEASE_ALL = 3,
+    /* client -> server: i16 dx, i16 dy (LE), relative pointer motion in
+     * the PC's pixels after its own acceleration. A receiver may scale it. */
+    FKR_MOUSE_MOVE = 4,
+    /* client -> server: i16 vertical, i16 horizontal (LE), in 1/120 of a
+     * wheel notch; positive is away from the user (up) and right. */
+    FKR_MOUSE_WHEEL = 5,
+    /* client -> server: u16 evdev button code (BTN_LEFT 0x110 ...), u8 value
+     * (0 up, 1 down). */
+    FKR_MOUSE_BUTTON = 6,
     /* both ways: u64 sequence (LE), then UTF-8 text without a terminator. */
     FKR_CLIPBOARD = 10,
     /* client -> server: UTF-8 "key=value" lines, each ending in '\n'.
@@ -68,6 +78,10 @@ enum fkr_target {
 void fkr_header(uint8_t out[FKR_HEADER_SIZE], uint8_t type, uint32_t length);
 /* Writes a whole FKR_KEY frame; returns its size (8). */
 size_t fkr_key_frame(uint8_t out[8], uint16_t code, uint8_t value);
+/* Whole mouse frames; each returns its size (9, 9 and 8). */
+size_t fkr_mouse_move_frame(uint8_t out[9], int16_t dx, int16_t dy);
+size_t fkr_mouse_wheel_frame(uint8_t out[9], int16_t vertical, int16_t horizontal);
+size_t fkr_mouse_button_frame(uint8_t out[8], uint16_t button, uint8_t value);
 
 void fkr_put_u16(uint8_t* out, uint16_t value);
 void fkr_put_u32(uint8_t* out, uint32_t value);

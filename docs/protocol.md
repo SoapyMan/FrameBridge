@@ -23,7 +23,10 @@ A frame longer than the limit is a fatal error: the receiver closes the stream.
 |---|---|---|---|
 | 1 | KEY | client → server | `u16` Linux evdev key code (LE), `u8` value: 0 release, 1 press |
 | 2 | HEARTBEAT | both | empty |
-| 3 | RELEASE_ALL | client → server | empty |
+| 3 | RELEASE_ALL | client → server | empty: release every key and mouse button |
+| 4 | MOUSE_MOVE | client → server | `i16` dx, `i16` dy (LE): relative motion in the PC's pixels, after the PC's acceleration |
+| 5 | MOUSE_WHEEL | client → server | `i16` vertical, `i16` horizontal (LE), in 1/120 of a notch; positive is up/away and right |
+| 6 | MOUSE_BUTTON | client → server | `u16` evdev button (`BTN_LEFT` 0x110 … `BTN_TASK` 0x117), `u8` value: 0 release, 1 press |
 | 10 | CLIPBOARD | both | `u64` sequence (LE), then UTF-8 text, no terminator |
 | 12 | SETTINGS | client → server | UTF-8 `key=value\n` lines |
 | 20 | PANEL | server → client | `u8` shown, `u8` target, `u8` typing possible, UTF-8 language short name (reserved for stage 2) |
@@ -34,6 +37,7 @@ Receivers ignore unknown types and unknown settings keys.
 ## Rules
 
 - **Keys** are evdev codes (`KEY_A` = 30, `KEY_LEFTSHIFT` = 42 ...), never Windows scan codes or virtual keys and never a keyboard's logical key IDs. The client sends no auto-repeat: the server, or the compositor behind it, repeats held keys.
+- **Mouse** motion is relative, so a receiver decides what it moves: the agent moves a system pointer through a virtual mouse; a VR shell could move a panel or laser cursor instead. The agent creates its mouse device on the first mouse frame only.
 - **Liveness:** each side sends something at least every 500 ms (a HEARTBEAT when idle). A server that hears nothing for 2.5 s releases every key the client holds and keeps the session; a client that hears nothing for 2.5 s drops the link and reconnects.
 - **Release paths:** the server releases every held key on RELEASE_ALL, on silence, on end of stream and on exit. The client sends RELEASE_ALL whenever it stops capturing.
 - **Clipboard:** sent only in the directions the client's `clipboard` setting allows (`off`, `to-frame`, `to-pc`, `both`; default `off`). With `to-pc`/`both` off the server does not read the clipboard at all. Neither side sends back text it just received. Contents are never logged.

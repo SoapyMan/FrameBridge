@@ -71,6 +71,14 @@ int main(void) {
     CHECK(fkr_decode(&decoder, bad, sizeof bad, &used, &type, &payload, &length) == FKR_ERROR);
     CHECK(fkr_decode(&decoder, stream, 1, &used, &type, &payload, &length) == FKR_ERROR);
 
+    /* Mouse frames keep signed values through the unsigned encoding. */
+    uint8_t move[9];
+    CHECK(fkr_mouse_move_frame(move, -5, 300) == 9);
+    CHECK(move[0] == FKR_MOUSE_MOVE && fkr_get_u32(move + 1) == 4);
+    CHECK((int16_t)fkr_get_u16(move + 5) == -5 && (int16_t)fkr_get_u16(move + 7) == 300);
+    uint8_t button[8];
+    CHECK(fkr_mouse_button_frame(button, 0x110, 1) == 8 && fkr_get_u16(button + 5) == 0x110);
+
     CHECK(fkr_get_u64((const uint8_t*)"\x01\x02\x03\x04\x05\x06\x07\x08") == 0x0807060504030201ull);
     free(buffer);
     if (failures == 0) {

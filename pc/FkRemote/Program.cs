@@ -11,7 +11,7 @@ static class Program
             // look without touching a running helper.
             ApplicationConfiguration.Initialize();
             using var preview = new CaptureIndicator();
-            preview.ShowCapturing("Ctrl+Alt+F12");
+            preview.ShowCapturing("Ctrl+Alt+F12", true);
             using var image = new Bitmap(preview.Width, preview.Height);
             preview.DrawToBitmap(image, new Rectangle(Point.Empty, preview.Size));
             image.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);

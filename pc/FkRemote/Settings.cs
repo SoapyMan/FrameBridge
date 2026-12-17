@@ -19,6 +19,12 @@ sealed class Settings
     public ClipboardMode Clipboard { get; set; } = ClipboardMode.Off;
     // Turns capture on and off: while on, every physical key goes to the Frame.
     public string CaptureHotkey { get; set; } = "Ctrl+Alt+F12";
+    // Capture takes the mouse too: the PC's pointer stays put and moves,
+    // clicks and scrolls the Frame's pointer (Desktop mode, streams, 2D apps).
+    public bool CaptureMouse { get; set; } = true;
+    // Multiplies mouse movement sent to the Frame, whose compositor adds its
+    // own acceleration to Windows'.
+    public double MouseSensitivity { get; set; } = 1.0;
     // Volume and media keys keep working on the PC even while capturing.
     public bool KeepMediaKeysOnPc { get; set; } = true;
     // How to show that the keyboard types into the Frame: a banner on the

@@ -16,6 +16,9 @@ static class Protocol
     public const byte Key = 1;
     public const byte Heartbeat = 2;
     public const byte ReleaseAll = 3;
+    public const byte MouseMove = 4;
+    public const byte MouseWheel = 5;
+    public const byte MouseButton = 6;
     public const byte Clipboard = 10;
     public const byte Settings = 12;
     public const byte Panel = 20;
@@ -36,6 +39,22 @@ static class Protocol
         BinaryPrimitives.WriteUInt16LittleEndian(payload, evdevCode);
         payload[2] = down ? (byte)1 : (byte)0;
         return Frame(Key, payload);
+    }
+
+    public static byte[] PairFrame(byte type, short first, short second)
+    {
+        Span<byte> payload = stackalloc byte[4];
+        BinaryPrimitives.WriteInt16LittleEndian(payload, first);
+        BinaryPrimitives.WriteInt16LittleEndian(payload[2..], second);
+        return Frame(type, payload);
+    }
+
+    public static byte[] ButtonFrame(ushort evdevButton, bool down)
+    {
+        Span<byte> payload = stackalloc byte[3];
+        BinaryPrimitives.WriteUInt16LittleEndian(payload, evdevButton);
+        payload[2] = down ? (byte)1 : (byte)0;
+        return Frame(MouseButton, payload);
     }
 
     public static byte[] ClipboardFrame(ulong seq, string text)

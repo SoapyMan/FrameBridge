@@ -87,9 +87,11 @@ void UInputSink::release_all() {
     held_.clear();
 }
 
-std::filesystem::path UInputSink::event_node() const {
+std::filesystem::path UInputSink::event_node() const { return uinput_event_node(fd_); }
+
+std::filesystem::path uinput_event_node(int fd) {
     char name[64]{};
-    if (fd_ < 0 || ::ioctl(fd_, UI_GET_SYSNAME(sizeof name), name) < 0) {
+    if (fd < 0 || ::ioctl(fd, UI_GET_SYSNAME(sizeof name), name) < 0) {
         return {};
     }
     const std::filesystem::path device = std::filesystem::path("/sys/devices/virtual/input") / name;

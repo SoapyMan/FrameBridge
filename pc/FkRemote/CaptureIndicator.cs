@@ -68,11 +68,15 @@ sealed class CaptureIndicator : Form
     }
 
     // Stays until Clear() or the next message.
-    public void ShowCapturing(string hotkey)
+    public void ShowCapturing(string hotkey, bool mouse)
     {
         persistent_ = true;
         hide_.Stop();
-        Present("⌨  Клавиатура печатает во Frame", hotkey + " или клик по значку в трее — вернуть ПК", Accent);
+        // With the mouse captured the tray icon can't be clicked: only the hotkey helps.
+        Present(mouse ? "⌨  Клавиатура и мышь управляют Frame" : "⌨  Клавиатура печатает во Frame",
+                mouse ? hotkey + " — вернуть клавиатуру и мышь ПК"
+                      : hotkey + " или клик по значку в трее — вернуть ПК",
+                Accent);
     }
 
     public void ShowMessage(string title, string detail, int milliseconds, bool warning = false)

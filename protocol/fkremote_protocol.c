@@ -44,6 +44,27 @@ size_t fkr_key_frame(uint8_t out[8], uint16_t code, uint8_t value) {
     return 8;
 }
 
+size_t fkr_mouse_move_frame(uint8_t out[9], int16_t dx, int16_t dy) {
+    fkr_header(out, FKR_MOUSE_MOVE, 4);
+    fkr_put_u16(out + 5, (uint16_t)dx);
+    fkr_put_u16(out + 7, (uint16_t)dy);
+    return 9;
+}
+
+size_t fkr_mouse_wheel_frame(uint8_t out[9], int16_t vertical, int16_t horizontal) {
+    fkr_header(out, FKR_MOUSE_WHEEL, 4);
+    fkr_put_u16(out + 5, (uint16_t)vertical);
+    fkr_put_u16(out + 7, (uint16_t)horizontal);
+    return 9;
+}
+
+size_t fkr_mouse_button_frame(uint8_t out[8], uint16_t button, uint8_t value) {
+    fkr_header(out, FKR_MOUSE_BUTTON, 3);
+    fkr_put_u16(out + 5, button);
+    out[7] = value;
+    return 8;
+}
+
 void fkr_decoder_init(struct fkr_decoder* decoder, uint8_t* payload_buffer) {
     memset(decoder, 0, sizeof *decoder);
     decoder->payload = payload_buffer;
