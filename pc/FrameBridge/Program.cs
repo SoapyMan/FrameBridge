@@ -5,11 +5,12 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
-        if (args.Length == 2 && args[0] == "--indicator-preview")
+        if (args.Length >= 2 && args[0] == "--indicator-preview")
         {
             // Draws the capture banner into a PNG and exits: for checking its
             // look without touching a running helper.
             ApplicationConfiguration.Initialize();
+            Ui.Load(args.Length > 2 ? args[2] : "");
             using var preview = new CaptureIndicator();
             preview.ShowCapturing("Ctrl+Alt+F12", true);
             using var image = new Bitmap(preview.Width, preview.Height);

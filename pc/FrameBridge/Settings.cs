@@ -36,6 +36,8 @@ sealed class Settings
     // Types the Windows layout's language on the Frame by switching its
     // keyboard layout; off leaves the Frame's layout alone.
     public bool SyncLayout { get; set; } = true;
+    // The interface's language tag (Languages\*.json); empty for Windows'.
+    public string UiLanguage { get; set; } = "";
     // Volume and media keys keep working on the PC even while capturing.
     public bool KeepMediaKeysOnPc { get; set; } = true;
     // How to show that the keyboard types into the Frame: a banner on the

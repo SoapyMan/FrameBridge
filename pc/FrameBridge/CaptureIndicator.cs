@@ -74,9 +74,8 @@ sealed class CaptureIndicator : Form
         hide_.Stop();
         // With the mouse captured the tray icon can't be clicked: only the hotkey helps.
         var tail = language.Length > 0 ? "  ·  " + language : "";
-        Present((mouse ? "⌨  Клавиатура и мышь управляют Frame" : "⌨  Клавиатура печатает во Frame") + tail,
-                mouse ? hotkey + " — вернуть клавиатуру и мышь ПК"
-                      : hotkey + " или клик по значку в трее — вернуть ПК",
+        Present(Ui.T(mouse ? "banner.keyboard_mouse" : "banner.keyboard") + tail,
+                Ui.T(mouse ? "banner.keyboard_mouse.detail" : "banner.keyboard.detail", hotkey),
                 Accent);
     }
 

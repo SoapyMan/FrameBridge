@@ -12,21 +12,22 @@ sealed class TrayApp : ApplicationContext
     readonly AgentLink link_;
     readonly KeyboardCapture capture_;
     readonly MouseCapture mouse_;
-    readonly ToolStripMenuItem mouseItem_ = new("Захватывать и мышь");
+    ToolStripMenuItem mouseItem_ = new();
     readonly ClipboardSync clipboard_;
     readonly NotifyIcon tray_;
     readonly SynchronizationContext ui_;
     readonly Icon offline_ = MakeIcon(Color.FromArgb(128, 128, 128));
     readonly Icon online_ = MakeIcon(Color.FromArgb(40, 120, 220));
     readonly Icon capturing_ = MakeIcon(Color.FromArgb(240, 130, 20));
-    readonly ToolStripMenuItem statusItem_ = new() { Enabled = false };
-    readonly ToolStripMenuItem captureItem_ = new();
-    readonly ToolStripMenuItem autostartItem_ = new("Запускать вместе с Windows");
+    ToolStripMenuItem statusItem_ = new() { Enabled = false };
+    ToolStripMenuItem captureItem_ = new();
+    ToolStripMenuItem autostartItem_ = new();
     readonly Dictionary<ClipboardMode, ToolStripMenuItem> clipboardItems_ = new();
     readonly Dictionary<IndicatorMode, ToolStripMenuItem> indicatorItems_ = new();
     readonly Dictionary<AutoCaptureMode, ToolStripMenuItem> autoItems_ = new();
     readonly Dictionary<string, ToolStripMenuItem> languageItems_ = new();
-    readonly ToolStripMenuItem syncLayoutItem_ = new("Как раскладка Windows");
+    ToolStripMenuItem syncLayoutItem_ = new();
+    readonly Dictionary<string, ToolStripMenuItem> uiLanguageItems_ = new();
     PanelState panel_ = PanelState.None;
     // Capture the panel turned on, which its closing turns off again. A
     // capture the user started or ended by hand is theirs.
@@ -40,6 +41,7 @@ sealed class TrayApp : ApplicationContext
         ui_ = SynchronizationContext.Current as WindowsFormsSynchronizationContext
               ?? throw new InvalidOperationException("TrayApp needs the UI thread's context");
         settings_ = Settings.Load();
+        Ui.Load(settings_.UiLanguage);
         link_ = new AgentLink(() => settings_);
         capture_ = new KeyboardCapture(ParseHotkey()) { IncludeMedia = !settings_.KeepMediaKeysOnPc };
         clipboard_ = new ClipboardSync(text => link_.Send(Protocol.ClipboardFrame(++clipboardSeq_, text)))
@@ -90,19 +92,30 @@ sealed class TrayApp : ApplicationContext
 
     ContextMenuStrip BuildMenu()
     {
+        // Built again in another interface language: every item is new.
+        clipboardItems_.Clear();
+        indicatorItems_.Clear();
+        autoItems_.Clear();
+        languageItems_.Clear();
+        uiLanguageItems_.Clear();
+        statusItem_ = new ToolStripMenuItem { Enabled = false };
+        captureItem_ = new ToolStripMenuItem();
+        mouseItem_ = new ToolStripMenuItem(Ui.T("menu.mouse"));
+        autostartItem_ = new ToolStripMenuItem(Ui.T("menu.autostart"));
+        syncLayoutItem_ = new ToolStripMenuItem(Ui.T("menu.layout.sync"));
         var menu = new ContextMenuStrip();
         menu.Items.Add(statusItem_);
         menu.Items.Add(new ToolStripSeparator());
         captureItem_.Click += (_, _) => SetCapture(!capture_.Capturing);
         menu.Items.Add(captureItem_);
 
-        var clipboard = new ToolStripMenuItem("Буфер обмена");
+        var clipboard = new ToolStripMenuItem(Ui.T("menu.clipboard"));
         foreach (var (mode, label) in new[]
                  {
-                     (ClipboardMode.Off, "Не синхронизировать"),
-                     (ClipboardMode.ToFrame, "Только ПК → Frame"),
-                     (ClipboardMode.ToPc, "Только Frame → ПК"),
-                     (ClipboardMode.Both, "В обе стороны"),
+                     (ClipboardMode.Off, Ui.T("menu.clipboard.off")),
+                     (ClipboardMode.ToFrame, Ui.T("menu.clipboard.to_frame")),
+                     (ClipboardMode.ToPc, Ui.T("menu.clipboard.to_pc")),
+                     (ClipboardMode.Both, Ui.T("menu.clipboard.both")),
                  })
         {
             var item = new ToolStripMenuItem(label);
@@ -111,7 +124,7 @@ sealed class TrayApp : ApplicationContext
             clipboard.DropDownItems.Add(item);
         }
         clipboard.DropDownItems.Add(new ToolStripSeparator());
-        clipboard.DropDownItems.Add("Отправить буфер ПК на Frame сейчас", null, (_, _) =>
+        clipboard.DropDownItems.Add(Ui.T("menu.clipboard.send_now"), null, (_, _) =>
         {
             if (link_.State == LinkState.Connected && settings_.Clipboard is ClipboardMode.ToFrame or ClipboardMode.Both)
             {
@@ -122,12 +135,12 @@ sealed class TrayApp : ApplicationContext
         menu.Items.Add(mouseItem_);
         menu.Items.Add(clipboard);
 
-        var indicator = new ToolStripMenuItem("Показывать захват");
+        var indicator = new ToolStripMenuItem(Ui.T("menu.indicator"));
         foreach (var (mode, label) in new[]
                  {
-                     (IndicatorMode.Overlay, "Окном на экране"),
-                     (IndicatorMode.Notification, "Уведомлением Windows"),
-                     (IndicatorMode.Off, "Только значком в трее"),
+                     (IndicatorMode.Overlay, Ui.T("menu.indicator.overlay")),
+                     (IndicatorMode.Notification, Ui.T("menu.indicator.notification")),
+                     (IndicatorMode.Off, Ui.T("menu.indicator.off")),
                  })
         {
             var item = new ToolStripMenuItem(label);
@@ -137,12 +150,12 @@ sealed class TrayApp : ApplicationContext
         }
         menu.Items.Add(indicator);
 
-        var auto = new ToolStripMenuItem("Захват при открытии клавиатуры Frame");
+        var auto = new ToolStripMenuItem(Ui.T("menu.auto"));
         foreach (var (mode, label) in new[]
                  {
-                     (AutoCaptureMode.ExceptStream, "Да, кроме стрима"),
-                     (AutoCaptureMode.Always, "Всегда"),
-                     (AutoCaptureMode.Off, "Нет, только хоткеем"),
+                     (AutoCaptureMode.ExceptStream, Ui.T("menu.auto.except_stream")),
+                     (AutoCaptureMode.Always, Ui.T("menu.auto.always")),
+                     (AutoCaptureMode.Off, Ui.T("menu.auto.off")),
                  })
         {
             var item = new ToolStripMenuItem(label);
@@ -152,7 +165,7 @@ sealed class TrayApp : ApplicationContext
         }
         menu.Items.Add(auto);
 
-        var language = new ToolStripMenuItem("Язык во Frame");
+        var language = new ToolStripMenuItem(Ui.T("menu.layout"));
         syncLayoutItem_.Click += (_, _) =>
         {
             settings_.SyncLayout = !settings_.SyncLayout;
@@ -171,9 +184,11 @@ sealed class TrayApp : ApplicationContext
         language.DropDownItems.Add(new ToolStripSeparator());
         foreach (var (value, label) in new[]
                  {
-                     ("alt+shift", "Переключать Alt+Shift"), ("ctrl+shift", "Переключать Ctrl+Shift"),
-                     ("win+space", "Переключать Win+Space"), ("ctrl+space", "Переключать Ctrl+Space"),
-                     ("none", "Не переключать при захвате"),
+                     ("alt+shift", Ui.T("menu.layout.hotkey", "Alt+Shift")),
+                     ("ctrl+shift", Ui.T("menu.layout.hotkey", "Ctrl+Shift")),
+                     ("win+space", Ui.T("menu.layout.hotkey", "Win+Space")),
+                     ("ctrl+space", Ui.T("menu.layout.hotkey", "Ctrl+Space")),
+                     ("none", Ui.T("menu.layout.none")),
                  })
         {
             var item = new ToolStripMenuItem(label);
@@ -189,14 +204,26 @@ sealed class TrayApp : ApplicationContext
         }
         menu.Items.Add(language);
 
+        var interfaceLanguage = new ToolStripMenuItem(Ui.T("menu.ui_language"));
+        var system = Ui.Available.FirstOrDefault(language => language.Tag == Ui.SystemTag).Name ?? "English";
+        foreach (var (tag, label) in new[] { ("", Ui.T("menu.ui_language.system", system)) }
+                     .Concat(Ui.Available.Select(language => (language.Tag, language.Name))))
+        {
+            var item = new ToolStripMenuItem(label);
+            item.Click += (_, _) => SetUiLanguage(tag);
+            uiLanguageItems_[tag] = item;
+            interfaceLanguage.DropDownItems.Add(item);
+        }
+        menu.Items.Add(interfaceLanguage);
+
         autostartItem_.Click += (_, _) => Autostart.Set(!Autostart.Enabled);
         menu.Items.Add(autostartItem_);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Переподключиться", null, (_, _) => link_.Reconnect());
-        menu.Items.Add("Открыть настройки…", null, (_, _) => Open(Settings.FilePath));
-        menu.Items.Add("Открыть журнал…", null, (_, _) => Open(Log.Path_));
+        menu.Items.Add(Ui.T("menu.reconnect"), null, (_, _) => link_.Reconnect());
+        menu.Items.Add(Ui.T("menu.settings"), null, (_, _) => Open(Settings.FilePath));
+        menu.Items.Add(Ui.T("menu.log"), null, (_, _) => Open(Log.Path_));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Выход", null, (_, _) => ExitThread());
+        menu.Items.Add(Ui.T("menu.exit"), null, (_, _) => ExitThread());
         menu.Opening += (_, _) => UpdateUi();
         return menu;
     }
@@ -254,10 +281,25 @@ sealed class TrayApp : ApplicationContext
             SetCapture(false);
             if (settings_.CaptureIndicator == IndicatorMode.Overlay)
             {
-                indicator_.ShowMessage("Шлем снят", "Клавиатура и мышь снова на ПК", 2000);
+                indicator_.ShowMessage(Ui.T("banner.headset_off"), Ui.T("banner.headset_off.detail"), 2000);
             }
         }
         UpdateUi();
+    }
+
+    void SetUiLanguage(string tag)
+    {
+        settings_.UiLanguage = tag;
+        settings_.Save();
+        Ui.Load(tag);
+        var old = tray_.ContextMenuStrip;
+        tray_.ContextMenuStrip = BuildMenu();
+        old?.Dispose();
+        UpdateUi();
+        if (capture_.Capturing)
+        {
+            Indicate(true);
+        }
     }
 
     void SetMouseCapture(bool on)
@@ -295,17 +337,16 @@ sealed class TrayApp : ApplicationContext
             indicator_.ShowCapturing(hotkey, mouse_.Capturing, LayoutName());
             break;
         case IndicatorMode.Overlay when lost:
-            indicator_.ShowMessage("Связь с Frame потеряна", "Клавиатура снова работает на ПК", 3000, true);
+            indicator_.ShowMessage(Ui.T("banner.lost"), Ui.T("banner.lost.detail"), 3000, true);
             break;
         case IndicatorMode.Overlay:
-            indicator_.ShowMessage("Клавиатура снова на ПК", "Печатать во Frame: " + hotkey, 1500);
+            indicator_.ShowMessage(Ui.T("banner.released"), Ui.T("banner.released.detail", hotkey), 1500);
             break;
         case IndicatorMode.Notification:
             tray_.ShowBalloonTip(capturing ? 3000 : 1500, "FrameBridge",
-                capturing ? (mouse_.Capturing ? "Клавиатура и мышь управляют Frame. Вернуть ПК: "
-                                                    : "Клавиатура печатает во Frame. Вернуть ПК: ") + hotkey
-                : lost ? "Связь с Frame потеряна, клавиатура снова на ПК"
-                       : "Клавиатура снова на ПК",
+                capturing ? Ui.T(mouse_.Capturing ? "notify.keyboard_mouse" : "notify.keyboard", hotkey)
+                : lost ? Ui.T("notify.lost")
+                       : Ui.T("notify.released"),
                 lost ? ToolTipIcon.Warning : ToolTipIcon.Info);
             break;
         }
@@ -353,7 +394,7 @@ sealed class TrayApp : ApplicationContext
     {
         if (on && link_.State != LinkState.Connected)
         {
-            tray_.ShowBalloonTip(2000, "FrameBridge", "Нет связи с Frame — захват не включён.", ToolTipIcon.Warning);
+            tray_.ShowBalloonTip(2000, "FrameBridge", Ui.T("notify.no_link"), ToolTipIcon.Warning);
             return;
         }
         if (on == capture_.Capturing)
@@ -411,24 +452,24 @@ sealed class TrayApp : ApplicationContext
         tray_.Icon = capture_.Capturing ? capturing_ : connected ? online_ : offline_;
         var state = link_.State switch
         {
-            LinkState.Connected => "Frame подключён",
-            LinkState.Connecting => "Подключение к Frame…",
-            _ => "Frame не найден, повтор…",
+            LinkState.Connected => Ui.T("status.connected"),
+            LinkState.Connecting => Ui.T("status.connecting"),
+            _ => Ui.T("status.searching"),
         };
         if (connected && headsetOff_)
         {
-            state += ", шлем снят";
+            state += ", " + Ui.T("status.headset_off");
         }
         if (connected && panel_.Shown)
         {
-            state += ", клавиатура Frame открыта";
+            state += ", " + Ui.T("status.keyboard_open");
         }
         if (capture_.Capturing && LayoutName().Length > 0)
         {
-            state += ", язык " + LayoutName();
+            state += ", " + Ui.T("status.language", LayoutName());
         }
         statusItem_.Text = agentStatus_.Length > 0 ? state + " (" + agentStatus_ + ")" : state;
-        captureItem_.Text = (capture_.Capturing ? "Вернуть клавиатуру ПК" : "Печатать во Frame") + "\t" + hotkey;
+        captureItem_.Text = Ui.T(capture_.Capturing ? "menu.capture.stop" : "menu.capture.start") + "\t" + hotkey;
         captureItem_.Checked = capture_.Capturing;
         captureItem_.Enabled = connected || capture_.Capturing;
         foreach (var (mode, item) in clipboardItems_)
@@ -445,13 +486,17 @@ sealed class TrayApp : ApplicationContext
             item.Checked = settings_.AutoCapture == mode;
         }
         syncLayoutItem_.Checked = settings_.SyncLayout;
+        foreach (var (tag, item) in uiLanguageItems_)
+        {
+            item.Checked = settings_.UiLanguage == tag;
+        }
         foreach (var (value, item) in languageItems_)
         {
             item.Checked = settings_.LanguageHotkey == value;
             item.Enabled = settings_.SyncLayout;
         }
         autostartItem_.Checked = Autostart.Enabled;
-        var tip = capture_.Capturing ? "FrameBridge: клавиатура печатает во Frame" : "FrameBridge: " + state;
+        var tip = capture_.Capturing ? Ui.T("tip.capturing") : "FrameBridge: " + state;
         tray_.Text = tip.Length > 63 ? tip[..63] : tip;
     }
 

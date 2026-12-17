@@ -14,4 +14,8 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Languages\*.json" LogicalName="lang.%(Filename).json" />
+  </ItemGroup>
+
 </Project>
