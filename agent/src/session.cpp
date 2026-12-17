@@ -160,6 +160,14 @@ void Session::apply_settings(const std::string& lines) {
                 clipboard_->set_watch(mode_ == ClipboardMode::ToPc || mode_ == ClipboardMode::Both);
             }
             std::cerr << "fk-remote-agent: clipboard " << mode_name(mode_) << '\n';
+        } else if (key == "layout") {
+            // Keys held now were typed in the old layout; they come up
+            // there too, as only their key codes travel.
+            if (value.empty()) {
+                layout_.restore(); // the Frame's own layout, as before the PC's
+            } else if (!layout_.set(value)) {
+                status(1, "unknown layout");
+            }
         }
     }
 }
@@ -286,11 +294,23 @@ int Session::run() {
                 }
             }
         }
+        layout_.maintain();
         if (keyboard_) {
             if (const auto change = keyboard_->poll(seconds_since(started))) {
                 std::cerr << "fk-remote-agent: SteamVR keyboard " << (change->open ? "open" : "closed")
                           << '\n';
                 if (!send_panel(*change)) {
+                    release_all();
+                    return 1;
+                }
+                last_sent = Clock::now();
+            }
+            if (const auto worn = keyboard_->take_worn_change()) {
+                // HEADSET: the PC lets its keyboard and mouse go when it
+                // comes off.
+                std::cerr << "fk-remote-agent: headset " << (*worn ? "on" : "off") << '\n';
+                const char payload = *worn ? 1 : 0;
+                if (!send(FKR_HEADSET, &payload, 1)) {
                     release_all();
                     return 1;
                 }

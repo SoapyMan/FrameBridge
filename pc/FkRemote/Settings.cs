@@ -30,6 +30,12 @@ sealed class Settings
     // own acceleration to Windows'.
     public double MouseSensitivity { get; set; } = 1.0;
     public AutoCaptureMode AutoCapture { get; set; } = AutoCaptureMode.ExceptStream;
+    // Switches language while capturing, through the layouts installed in
+    // Windows: alt+shift, ctrl+shift, win+space, ctrl+space or none.
+    public string LanguageHotkey { get; set; } = "alt+shift";
+    // Types the Windows layout's language on the Frame by switching its
+    // keyboard layout; off leaves the Frame's layout alone.
+    public bool SyncLayout { get; set; } = true;
     // Volume and media keys keep working on the PC even while capturing.
     public bool KeepMediaKeysOnPc { get; set; } = true;
     // How to show that the keyboard types into the Frame: a banner on the

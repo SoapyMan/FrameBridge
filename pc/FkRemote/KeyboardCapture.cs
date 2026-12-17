@@ -44,6 +44,13 @@ sealed class KeyboardCapture : IDisposable
     readonly SynchronizationContext ui_;
     Hotkey hotkey_;
     bool hotkeyHeld_;
+    // The language switch while capturing (Windows doesn't see it then):
+    // a pair (Alt+Shift, Ctrl+Shift) switches when one of it comes up with
+    // no other key pressed meanwhile; Win/Ctrl+Space switches on Space,
+    // which then reaches neither side.
+    string languageHotkey_ = "alt+shift";
+    bool pairArmed_;
+    int swallowedSpace_; // the Space id whose release is swallowed too
 
     public bool Capturing { get; private set; }
     public bool IncludeMedia { get; set; }
@@ -51,6 +58,11 @@ sealed class KeyboardCapture : IDisposable
     public event Action<ushort, bool>? Key;
     // Raised on the UI thread when the hotkey is pressed.
     public event Action? HotkeyPressed;
+    // Raised on the UI thread when the language hotkey switches language.
+    public event Action? LanguageSwitched;
+
+    // "alt+shift", "ctrl+shift", "win+space", "ctrl+space" or "none".
+    public void SetLanguageHotkey(string value) => languageHotkey_ = value;
 
     public KeyboardCapture(Hotkey hotkey)
     {
@@ -68,7 +80,71 @@ sealed class KeyboardCapture : IDisposable
 
     // Turning capture off leaves keys the Frame owns to finish there: their
     // releases still go to the Frame, which also gets a release-all first.
-    public void SetCapturing(bool on) => Capturing = on;
+    public void SetCapturing(bool on)
+    {
+        Capturing = on;
+        pairArmed_ = false;
+    }
+
+    bool Held(params int[] vks) => vks.Any(modifiers_.Contains);
+    bool Shift => Held(0xA0, 0xA1);
+    bool Ctrl => Held(0xA2, 0xA3);
+    bool Alt => Held(0xA4, 0xA5);
+    bool Win => Held(0x5B, 0x5C);
+
+    // Before the key goes on: true when it is a Space the switch swallows.
+    bool LanguageKey(int vk, int id, bool up)
+    {
+        if (!Capturing || languageHotkey_ == "none")
+        {
+            pairArmed_ = false;
+            return false;
+        }
+        if (vk == 0x20 && languageHotkey_ is "win+space" or "ctrl+space")
+        {
+            if (up)
+            {
+                if (swallowedSpace_ == id)
+                {
+                    swallowedSpace_ = 0;
+                    return true;
+                }
+                return false;
+            }
+            if (swallowedSpace_ == id)
+            {
+                return true; // Windows' auto-repeat of the swallowed Space
+            }
+            var only = languageHotkey_ == "win+space" ? Win && !Ctrl && !Alt && !Shift
+                                                     : Ctrl && !Win && !Alt && !Shift;
+            if (only)
+            {
+                swallowedSpace_ = id;
+                ui_.Post(_ => LanguageSwitched?.Invoke(), null);
+                return true;
+            }
+            return false;
+        }
+        if (languageHotkey_ is "alt+shift" or "ctrl+shift")
+        {
+            var pair = languageHotkey_ == "alt+shift" ? Alt && Shift && !Ctrl && !Win
+                                                      : Ctrl && Shift && !Alt && !Win;
+            if (!Hotkey.IsModifier(vk))
+            {
+                pairArmed_ = false;
+            }
+            else if (!up)
+            {
+                pairArmed_ = pair;
+            }
+            else if (pairArmed_)
+            {
+                pairArmed_ = false;
+                ui_.Post(_ => LanguageSwitched?.Invoke(), null);
+            }
+        }
+        return false;
+    }
 
     IntPtr Callback(int code, IntPtr message, IntPtr data)
     {
@@ -123,6 +199,10 @@ sealed class KeyboardCapture : IDisposable
         }
 
         var id = scan | (extended ? 0x100 : 0) | (key.vkCode << 16);
+        if (!(up ? false : held_.ContainsKey(id)) && LanguageKey(key.vkCode, id, up))
+        {
+            return 1;
+        }
         if (!up)
         {
             if (held_.TryGetValue(id, out var holder))

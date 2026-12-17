@@ -52,11 +52,14 @@ enum fkr_type {
     /* both ways: u64 sequence (LE), then UTF-8 text without a terminator. */
     FKR_CLIPBOARD = 10,
     /* client -> server: UTF-8 "key=value" lines, each ending in '\n'.
-     * Unknown keys are ignored. Known: clipboard=off|to-frame|to-pc|both */
+     * Unknown keys are ignored. Known: clipboard=off|to-frame|to-pc|both,
+     * layout=<XKB layout> (empty: the Frame's own again). */
     FKR_SETTINGS = 12,
-    /* server -> client (reserved for a keyboard that shows a panel):
+    /* server -> client: a keyboard is open on the Frame (docs/protocol.md):
      * u8 shown, u8 target (enum fkr_target), u8 typing_ok, UTF-8 language. */
     FKR_PANEL = 20,
+    /* server -> client: u8 worn, whenever the headset goes on or off. */
+    FKR_HEADSET = 21,
     /* server -> client: u8 level (0 info, 1 warning, 2 error), UTF-8 text.
      * Never carries typed text or clipboard contents. */
     FKR_STATUS = 30,

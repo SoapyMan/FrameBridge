@@ -27,6 +27,8 @@ sealed class AgentLink : IDisposable
     // The Frame keyboard's panel (Full Keyboard fork), or None when there is
     // no such keyboard or it went away.
     public event Action<PanelState>? PanelReceived;
+    // Whether the Frame's headset is on, when that changes.
+    public event Action<bool>? HeadsetReceived;
 
     public LinkState State => state_;
     public string AgentInfo { get; private set; } = "";
@@ -223,6 +225,9 @@ sealed class AgentLink : IDisposable
         case Protocol.Panel when payload.Length >= 3:
             PanelReceived?.Invoke(new PanelState(payload[0] != 0, (PanelTarget)payload[1], payload[2] != 0,
                                                  Encoding.UTF8.GetString(payload, 3, payload.Length - 3)));
+            break;
+        case Protocol.Headset when payload.Length >= 1:
+            HeadsetReceived?.Invoke(payload[0] != 0);
             break;
         case Protocol.Clipboard when payload.Length >= 8:
             ClipboardReceived?.Invoke(Encoding.UTF8.GetString(payload, 8, payload.Length - 8));

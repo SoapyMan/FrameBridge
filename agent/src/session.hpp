@@ -4,6 +4,7 @@
 #include "key_sink.hpp"
 #include "mouse_sink.hpp"
 #include "vr_keyboard.hpp"
+#include "xkb_layout.hpp"
 
 #include <functional>
 #include <memory>
@@ -48,6 +49,9 @@ class Session {
     ClipboardMode mode_{ClipboardMode::Off};
     std::uint64_t clipboard_seq_{};
     VrKeyboard* keyboard_{};
+    // The PC's layout on the Frame's X servers (SETTINGS layout=), put
+    // back when the session ends.
+    XkbLayout layout_;
 };
 
 } // namespace fkremote

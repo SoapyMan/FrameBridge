@@ -108,6 +108,16 @@ void VrKeyboard::disconnect() {
     system_ = overlay_ = nullptr;
     panel_ = 0;
     steam_ = {};
+    // Without SteamVR nobody knows: never a reason to release, nor to keep.
+    activity_ = -1;
+}
+
+std::optional<bool> VrKeyboard::take_worn_change() {
+    if (!worn_changed_) {
+        return std::nullopt;
+    }
+    worn_changed_ = false;
+    return worn_;
 }
 
 bool VrKeyboard::panel_visible(double now) {
@@ -172,6 +182,16 @@ std::optional<VrKeyboard::State> VrKeyboard::poll(double now) {
             break;
         default:
             break;
+        }
+    }
+    if (connected_ && now >= next_worn_check_) {
+        next_worn_check_ = now + 0.25;
+        const int level = system_of(system_)->GetTrackedDeviceActivityLevel(vr::k_unTrackedDeviceIndex_Hmd);
+        activity_ = level;
+        const bool worn = level != vr::k_EDeviceActivityLevel_Standby;
+        if (worn_ != worn) {
+            worn_ = worn;
+            worn_changed_ = true;
         }
     }
     State now_open = steam_;

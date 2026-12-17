@@ -31,6 +31,13 @@ class VrKeyboard {
     // Reads pending events; never blocks. The new state when it changed.
     std::optional<State> poll(double now);
     const State& state() const { return state_; }
+    // Whether the headset is on: SteamVR's activity level for it, as Full
+    // Keyboard reads it (anything but standby). Empty until known.
+    std::optional<bool> worn() const { return worn_; }
+    // The headset's change since the last call, if any.
+    std::optional<bool> take_worn_change();
+    // SteamVR's activity level number, for --watch-vr-keyboard.
+    int activity() const { return activity_; }
     bool connected() const { return connected_; }
 
   private:
@@ -50,6 +57,10 @@ class VrKeyboard {
     double closed_since_{-1}; // when both keyboards were last seen closed
     std::uint64_t panel_{};  // Full Keyboard's overlay handle, 0 unknown
     double next_find_{};
+    std::optional<bool> worn_;
+    bool worn_changed_{};
+    int activity_{-1};
+    double next_worn_check_{};
 };
 
 } // namespace fkremote

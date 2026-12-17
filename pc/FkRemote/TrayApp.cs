@@ -25,6 +25,8 @@ sealed class TrayApp : ApplicationContext
     readonly Dictionary<ClipboardMode, ToolStripMenuItem> clipboardItems_ = new();
     readonly Dictionary<IndicatorMode, ToolStripMenuItem> indicatorItems_ = new();
     readonly Dictionary<AutoCaptureMode, ToolStripMenuItem> autoItems_ = new();
+    readonly Dictionary<string, ToolStripMenuItem> languageItems_ = new();
+    readonly ToolStripMenuItem syncLayoutItem_ = new("Как раскладка Windows");
     PanelState panel_ = PanelState.None;
     // Capture the panel turned on, which its closing turns off again. A
     // capture the user started or ended by hand is theirs.
@@ -51,7 +53,10 @@ sealed class TrayApp : ApplicationContext
         mouse_.Wheel += (v, h) => link_.Send(Protocol.PairFrame(Protocol.MouseWheel, v, h));
         mouse_.Button += (button, down) => link_.Send(Protocol.ButtonFrame(button, down));
         capture_.HotkeyPressed += () => SetCapture(!capture_.Capturing);
+        capture_.SetLanguageHotkey(settings_.LanguageHotkey);
+        capture_.LanguageSwitched += NextLayout;
         link_.PanelReceived += panel => ui_.Post(_ => OnPanel(panel), null);
+        link_.HeadsetReceived += worn => ui_.Post(_ => OnHeadset(worn), null);
         link_.StateChanged += state => ui_.Post(_ => OnLinkState(state), null);
         link_.StatusReceived += text => ui_.Post(_ => { agentStatus_ = text; UpdateUi(); }, null);
         link_.ClipboardReceived += text => ui_.Post(_ => clipboard_.FromFrame(text), null);
@@ -147,6 +152,43 @@ sealed class TrayApp : ApplicationContext
         }
         menu.Items.Add(auto);
 
+        var language = new ToolStripMenuItem("Язык во Frame");
+        syncLayoutItem_.Click += (_, _) =>
+        {
+            settings_.SyncLayout = !settings_.SyncLayout;
+            settings_.Save();
+            if (capture_.Capturing)
+            {
+                SendLayout();
+                if (!settings_.SyncLayout)
+                {
+                    link_.Send(Protocol.SettingsFrame(new[] { new KeyValuePair<string, string>("layout", "") }));
+                }
+            }
+            UpdateUi();
+        };
+        language.DropDownItems.Add(syncLayoutItem_);
+        language.DropDownItems.Add(new ToolStripSeparator());
+        foreach (var (value, label) in new[]
+                 {
+                     ("alt+shift", "Переключать Alt+Shift"), ("ctrl+shift", "Переключать Ctrl+Shift"),
+                     ("win+space", "Переключать Win+Space"), ("ctrl+space", "Переключать Ctrl+Space"),
+                     ("none", "Не переключать при захвате"),
+                 })
+        {
+            var item = new ToolStripMenuItem(label);
+            item.Click += (_, _) =>
+            {
+                settings_.LanguageHotkey = value;
+                settings_.Save();
+                capture_.SetLanguageHotkey(value);
+                UpdateUi();
+            };
+            languageItems_[value] = item;
+            language.DropDownItems.Add(item);
+        }
+        menu.Items.Add(language);
+
         autostartItem_.Click += (_, _) => Autostart.Set(!Autostart.Enabled);
         menu.Items.Add(autostartItem_);
         menu.Items.Add(new ToolStripSeparator());
@@ -187,7 +229,7 @@ sealed class TrayApp : ApplicationContext
         var opened = panel.Shown && !panel_.Shown;
         var closed = !panel.Shown && panel_.Shown;
         panel_ = panel;
-        if (opened && !capture_.Capturing && settings_.AutoCapture != AutoCaptureMode.Off &&
+        if (opened && !capture_.Capturing && !headsetOff_ && settings_.AutoCapture != AutoCaptureMode.Off &&
             !(panel.Stream && settings_.AutoCapture == AutoCaptureMode.ExceptStream))
         {
             SetCapture(true, automatic: true);
@@ -195,6 +237,25 @@ sealed class TrayApp : ApplicationContext
         else if (closed && autoCaptured_ && capture_.Capturing)
         {
             SetCapture(false, automatic: true);
+        }
+        UpdateUi();
+    }
+
+    bool headsetOff_; // the Frame says its headset is off
+
+    // Nobody types into a headset lying on the desk: its keyboard and mouse
+    // come back to the PC, and a keyboard opening there doesn't take them.
+    void OnHeadset(bool worn)
+    {
+        headsetOff_ = !worn;
+        Log.Write(worn ? "headset on" : "headset off");
+        if (!worn && capture_.Capturing)
+        {
+            SetCapture(false);
+            if (settings_.CaptureIndicator == IndicatorMode.Overlay)
+            {
+                indicator_.ShowMessage("Шлем снят", "Клавиатура и мышь снова на ПК", 2000);
+            }
         }
         UpdateUi();
     }
@@ -231,7 +292,7 @@ sealed class TrayApp : ApplicationContext
         switch (settings_.CaptureIndicator)
         {
         case IndicatorMode.Overlay when capturing:
-            indicator_.ShowCapturing(hotkey, mouse_.Capturing);
+            indicator_.ShowCapturing(hotkey, mouse_.Capturing, LayoutName());
             break;
         case IndicatorMode.Overlay when lost:
             indicator_.ShowMessage("Связь с Frame потеряна", "Клавиатура снова работает на ПК", 3000, true);
@@ -250,6 +311,42 @@ sealed class TrayApp : ApplicationContext
         }
     }
 
+    IntPtr layout_; // the Windows layout the Frame types in while capturing
+
+    string LayoutName() => settings_.SyncLayout && layout_ != IntPtr.Zero ? Layouts.ShortName(layout_) : "";
+
+    void SendLayout()
+    {
+        if (!settings_.SyncLayout || layout_ == IntPtr.Zero)
+        {
+            return;
+        }
+        var name = Layouts.ToXkb(layout_);
+        Log.Write("layout " + name);
+        link_.Send(Protocol.SettingsFrame(new[] { new KeyValuePair<string, string>("layout", name) }));
+    }
+
+    void NextLayout()
+    {
+        if (!capture_.Capturing || !settings_.SyncLayout)
+        {
+            return;
+        }
+        var installed = Layouts.Installed();
+        if (installed.Length == 0)
+        {
+            return;
+        }
+        var at = Array.IndexOf(installed, layout_);
+        layout_ = installed[(at + 1) % installed.Length];
+        SendLayout();
+        if (settings_.CaptureIndicator == IndicatorMode.Overlay)
+        {
+            indicator_.ShowCapturing(settings_.CaptureHotkey, mouse_.Capturing, LayoutName());
+        }
+        UpdateUi();
+    }
+
     // `automatic`: the Frame keyboard's panel asked; such a capture takes
     // only the keyboard, as the panel can't use the mouse.
     void SetCapture(bool on, bool automatic = false)
@@ -264,6 +361,23 @@ sealed class TrayApp : ApplicationContext
             return;
         }
         autoCaptured_ = on && automatic;
+        if (on)
+        {
+            // The Frame starts in the language the PC is typing now.
+            layout_ = Layouts.Foreground();
+            SendLayout();
+        }
+        else if (layout_ != IntPtr.Zero)
+        {
+            if (settings_.SyncLayout)
+            {
+                Layouts.Activate(layout_); // and the PC goes on in the Frame's last one
+            }
+            // The Frame's own layout again: Full Keyboard's laser typing
+            // goes through it too.
+            link_.Send(Protocol.SettingsFrame(new[] { new KeyValuePair<string, string>("layout", "") }));
+            layout_ = IntPtr.Zero;
+        }
         capture_.SetCapturing(on);
         mouse_.SetCapturing(on && settings_.CaptureMouse && !automatic);
         link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));
@@ -284,6 +398,7 @@ sealed class TrayApp : ApplicationContext
             mouse_.SetCapturing(false);
             autoCaptured_ = false;
             panel_ = PanelState.None;
+            headsetOff_ = false;
             agentStatus_ = "";
         }
         UpdateUi();
@@ -300,9 +415,17 @@ sealed class TrayApp : ApplicationContext
             LinkState.Connecting => "Подключение к Frame…",
             _ => "Frame не найден, повтор…",
         };
+        if (connected && headsetOff_)
+        {
+            state += ", шлем снят";
+        }
         if (connected && panel_.Shown)
         {
             state += ", клавиатура Frame открыта";
+        }
+        if (capture_.Capturing && LayoutName().Length > 0)
+        {
+            state += ", язык " + LayoutName();
         }
         statusItem_.Text = agentStatus_.Length > 0 ? state + " (" + agentStatus_ + ")" : state;
         captureItem_.Text = (capture_.Capturing ? "Вернуть клавиатуру ПК" : "Печатать во Frame") + "\t" + hotkey;
@@ -320,6 +443,12 @@ sealed class TrayApp : ApplicationContext
         foreach (var (mode, item) in autoItems_)
         {
             item.Checked = settings_.AutoCapture == mode;
+        }
+        syncLayoutItem_.Checked = settings_.SyncLayout;
+        foreach (var (value, item) in languageItems_)
+        {
+            item.Checked = settings_.LanguageHotkey == value;
+            item.Enabled = settings_.SyncLayout;
         }
         autostartItem_.Checked = Autostart.Enabled;
         var tip = capture_.Capturing ? "FK Remote: клавиатура печатает во Frame" : "FK Remote: " + state;

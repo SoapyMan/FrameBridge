@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(fk-remote-agent VERSION 0.3.0 LANGUAGES C CXX)
+project(fk-remote-agent VERSION 0.4.0 LANGUAGES C CXX)
 
 # A standalone project, independent of Full Keyboard's build: it needs only
 # libxcb (with XFixes and XRes) and the kernel's uinput header.
@@ -22,6 +22,7 @@ add_executable(fk-remote-agent
     src/uinput_mouse.cpp
     src/uinput_sink.cpp
     src/vr_keyboard.cpp
+    src/xkb_layout.cpp
     src/x11_clipboard.cpp)
 # Only openvr.h: libopenvr_api.so is opened at run time (vr_keyboard.cpp).
 target_include_directories(fk-remote-agent PRIVATE ../../third_party/openvr)

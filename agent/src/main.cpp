@@ -116,6 +116,7 @@ int self_test() {
 // for a while: a check that this SteamVR sends the global events at all.
 int watch_vr_keyboard(double seconds) {
     fkremote::VrKeyboard keyboard;
+    int activity = -1;
     const auto start = std::chrono::steady_clock::now();
     for (;;) {
         const double now =
@@ -126,6 +127,10 @@ int watch_vr_keyboard(double seconds) {
         if (const auto change = keyboard.poll(now)) {
             std::cout << now << " s: " << (change->open ? "open for '" + change->overlay + "'" : "closed")
                       << std::endl;
+        }
+        if (keyboard.activity() != activity) {
+            activity = keyboard.activity();
+            std::cout << now << " s: headset activity " << activity << std::endl;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }

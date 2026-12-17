@@ -22,6 +22,7 @@ static class Protocol
     public const byte Clipboard = 10;
     public const byte Settings = 12;
     public const byte Panel = 20;
+    public const byte Headset = 21;
     public const byte Status = 30;
 
     public static byte[] Frame(byte type, ReadOnlySpan<byte> payload)
