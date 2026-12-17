@@ -1,13 +1,14 @@
 # FrameBridge development
 
 The PC's keyboard, mouse and clipboard for a Steam Frame: a Windows tray
-helper (`pc/`), an agent on the Frame (`agent/`) and the protocol between them
+helper (`pc/`), an agent on the Frame (`agent/`), an optional SteamVR driver
+for the mouse laser (`driver/`) and the protocol between them
 (`protocol/`, `docs/protocol.md`). Read `README.md` before changing behavior.
 The README is in English (`README.md`) and Russian (`README.ru.md`): change both in the same
 commit, with the same structure, links and language switcher, and name interface items as
 `pc/FrameBridge/Languages/<tag>.json` names them in that language.
 
-- **Builds on the Frame** (`agent/deploy.ps1`) run at idle priority with one
+- **Builds on the Frame** (`agent/deploy.ps1`, `driver/deploy.ps1`) run at idle priority with one
   job (`nice -n 19 ionice -c3 ... -j1`): parallel builds starved
   vrcompositor and SteamOS killed it. Tell the user before starting one.
   The sources go to a temporary folder that is removed afterwards; keep no
@@ -22,6 +23,9 @@ commit, with the same structure, links and language switcher, and name interface
   virtual keys.
 - The agent changes nothing persistent on the Frame: no services, no Steam or
   SteamVR files. The X layout it sets goes back when the session ends.
+- The driver is registered only by `driver/deploy.ps1 -Register` (the user's
+  `openvrpaths.vrpath`, through `vrpathreg`) and never patches SteamVR. While
+  hidden it holds no hand, so the real controllers keep theirs.
 - Full Keyboard for Steam Frame is watched only through public OpenVR (its
   overlay `org.framekeyboard.panel`); FrameBridge doesn't depend on it.
 - Vendored code keeps its pinned revision and license (`third_party/`).

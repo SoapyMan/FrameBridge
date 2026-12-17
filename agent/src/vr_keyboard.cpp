@@ -112,6 +112,64 @@ void VrKeyboard::disconnect() {
     activity_ = -1;
 }
 
+std::optional<bool> VrKeyboard::is_dashboard_pointer(const char* serial) {
+    if (!connected_ || !overlay_) {
+        return std::nullopt;
+    }
+    auto* overlay = static_cast<vr::IVROverlay*>(overlay_);
+    // Shown with no pointer at all, the dashboard waits for a trigger: the
+    // laser's own press takes it.
+    if (!overlay->IsDashboardVisible()) {
+        return std::nullopt;
+    }
+    const auto pointer = overlay->GetPrimaryDashboardDevice();
+    for (vr::TrackedDeviceIndex_t index = 0; index < vr::k_unMaxTrackedDeviceCount; ++index) {
+        char value[64]{};
+        vr::ETrackedPropertyError error{};
+        system_of(system_)->GetStringTrackedDeviceProperty(index, vr::Prop_SerialNumber_String, value,
+                                                           sizeof value, &error);
+        if (error == vr::TrackedProp_Success && std::string(value) == serial) {
+            return pointer == index;
+        }
+    }
+    return std::nullopt;
+}
+
+std::string VrKeyboard::pointer_hand() {
+    if (!connected_ || !overlay_) {
+        return "";
+    }
+    const auto pointer = static_cast<vr::IVROverlay*>(overlay_)->GetPrimaryDashboardDevice();
+    if (pointer == vr::k_unTrackedDeviceIndexInvalid) {
+        return "";
+    }
+    switch (system_of(system_)->GetControllerRoleForTrackedDeviceIndex(pointer)) {
+    case vr::TrackedControllerRole_LeftHand:
+        return "left";
+    case vr::TrackedControllerRole_RightHand:
+        return "right";
+    default:
+        return "";
+    }
+}
+
+std::string VrKeyboard::describe_pointer() {
+    if (!connected_ || !overlay_) {
+        return "no SteamVR";
+    }
+    auto* overlay = static_cast<vr::IVROverlay*>(overlay_);
+    auto* system = system_of(system_);
+    std::string text = std::string("dashboard ") + (overlay->IsDashboardVisible() ? "shown" : "hidden") +
+                       ", pointer " + std::to_string(static_cast<int>(overlay->GetPrimaryDashboardDevice()));
+    for (vr::TrackedDeviceIndex_t index = 1; index < vr::k_unMaxTrackedDeviceCount; ++index) {
+        if (system->GetTrackedDeviceClass(index) == vr::TrackedDeviceClass_Controller) {
+            text += ", " + std::to_string(index) + (system->IsTrackedDeviceConnected(index) ? "" : " (off)") +
+                    " hand " + std::to_string(system->GetControllerRoleForTrackedDeviceIndex(index));
+        }
+    }
+    return text;
+}
+
 std::optional<bool> VrKeyboard::take_worn_change() {
     if (!worn_changed_) {
         return std::nullopt;

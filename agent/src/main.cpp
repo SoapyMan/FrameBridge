@@ -4,6 +4,7 @@
 // protocol frames to stdout; everything else goes to stderr, and neither ever
 // carries typed keys or clipboard contents.
 #include "session.hpp"
+#include "laser_mouse.hpp"
 #include "uinput_mouse.hpp"
 #include "uinput_sink.hpp"
 #include "version.hpp"
@@ -27,7 +28,7 @@
 namespace {
 
 void usage() {
-    std::cerr << "usage: framebridge-agent [--stdio] [--keys uinput|none] [--mouse uinput|none] [--no-clipboard] [--no-vr-keyboard]\n"
+    std::cerr << "usage: framebridge-agent [--stdio] [--keys uinput|none] [--mouse auto|laser|uinput|none] [--no-clipboard] [--no-vr-keyboard]\n"
                  "       framebridge-agent --watch-vr-keyboard [seconds]\n"
                  "       framebridge-agent --self-test\n"
                  "       framebridge-agent --version\n";
@@ -117,6 +118,7 @@ int self_test() {
 int watch_vr_keyboard(double seconds) {
     framebridge::VrKeyboard keyboard;
     int activity = -1;
+    std::string pointer_text;
     const auto start = std::chrono::steady_clock::now();
     for (;;) {
         const double now =
@@ -127,6 +129,10 @@ int watch_vr_keyboard(double seconds) {
         if (const auto change = keyboard.poll(now)) {
             std::cout << now << " s: " << (change->open ? "open for '" + change->overlay + "'" : "closed")
                       << std::endl;
+        }
+        if (auto pointer = keyboard.describe_pointer(); pointer != pointer_text) {
+            pointer_text = pointer;
+            std::cout << now << " s: " << pointer << std::endl;
         }
         if (keyboard.activity() != activity) {
             activity = keyboard.activity();
@@ -141,7 +147,7 @@ int watch_vr_keyboard(double seconds) {
 int main(int argc, char** argv) {
     std::signal(SIGPIPE, SIG_IGN); // a closed ssh shows as a failed write instead
     std::string keys = "uinput";
-    std::string mouse = "uinput";
+    std::string mouse = "auto";
     bool clipboard = true;
     bool vr_keyboard = true;
     for (int i = 1; i < argc; ++i) {
@@ -184,8 +190,34 @@ int main(int argc, char** argv) {
             usage();
             return 64;
         }
+        std::unique_ptr<framebridge::VrKeyboard> watch;
+        if (vr_keyboard) {
+            watch = std::make_unique<framebridge::VrKeyboard>();
+        }
+        // Lives as long as the session that calls it, like `watch`.
+        auto* vr = watch.get();
+        auto make_laser = [vr] {
+            framebridge::LaserMouse::PointerCheck check;
+            framebridge::LaserMouse::PointerHand hand;
+            if (vr) {
+                check = [vr] { return vr->is_dashboard_pointer(framebridge::LaserMouse::serial); };
+                hand = [vr] { return vr->pointer_hand(); };
+            }
+            return std::make_unique<framebridge::LaserMouse>(std::move(check), std::move(hand));
+        };
         framebridge::Session::MouseFactory pointer;
-        if (mouse == "uinput") {
+        if (mouse == "auto") {
+            // The laser while FrameBridge's SteamVR driver listens, decided
+            // anew for each session's first mouse frame; else the system pointer.
+            pointer = [make_laser]() -> std::unique_ptr<framebridge::MouseSink> {
+                if (framebridge::LaserMouse::available()) {
+                    return make_laser();
+                }
+                return std::make_unique<framebridge::UInputMouse>();
+            };
+        } else if (mouse == "laser") {
+            pointer = [make_laser] { return make_laser(); };
+        } else if (mouse == "uinput") {
             pointer = [] { return std::make_unique<framebridge::UInputMouse>(); };
         } else if (mouse == "none") {
             pointer = [] { return std::make_unique<framebridge::NullMouse>(); };
@@ -196,10 +228,6 @@ int main(int argc, char** argv) {
         std::unique_ptr<framebridge::Clipboard> board;
         if (clipboard) {
             board = std::make_unique<framebridge::X11Clipboard>();
-        }
-        std::unique_ptr<framebridge::VrKeyboard> watch;
-        if (vr_keyboard) {
-            watch = std::make_unique<framebridge::VrKeyboard>();
         }
         framebridge::Session session(STDIN_FILENO, STDOUT_FILENO, *sink, board.get(), std::move(pointer),
                                   watch.get());

@@ -39,6 +39,15 @@ class VrKeyboard {
     // SteamVR's activity level number, for --watch-vr-keyboard.
     int activity() const { return activity_; }
     bool connected() const { return connected_; }
+    // Whether the device with this serial is the dashboard's laser pointer
+    // (false too while the shown dashboard has none): empty when unknown (no
+    // SteamVR, no such device, the dashboard hidden).
+    std::optional<bool> is_dashboard_pointer(const char* serial);
+    // The hand that holds the dashboard's pointer: "left", "right" or ""
+    // (none, a device without a hand, no SteamVR).
+    std::string pointer_hand();
+    // Dashboard, pointer and each controller's hand, for --watch-vr-keyboard.
+    std::string describe_pointer();
 
   private:
     bool load();

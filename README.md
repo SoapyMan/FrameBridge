@@ -12,6 +12,7 @@ Keys reach the Frame through a virtual keyboard (uinput), so every shortcut such
   protocol/   the protocol in dependency-free C11: can be embedded in any keyboard
   agent/      framebridge-agent for the Frame: keyboard and mouse through uinput, X11 clipboard,
               X layout (setxkbmap), keyboard and headset through OpenVR, session over stdio
+  driver/     SteamVR driver for the Frame (optional): a controller whose laser the PC's mouse aims
   pc/         FrameBridge for Windows: tray icon, keyboard and mouse capture, clipboard, ssh
   tools/      agent_probe.py: checks the agent from the PC, types nothing
   docs/       protocol.md (wire format), commit_messages.md (commit rules)
@@ -31,7 +32,7 @@ FrameBridge.exe (tray) ──ssh -T steamos@frame ~/.local/bin/framebridge-agent
 ```
 
 Modularity:
-- The agent's mouse sits behind the `MouseSink` interface (`agent/src/mouse_sink.hpp`) and the protocol carries relative motion, so a later receiver can move a cursor in a VR shell (FrameTop, say) instead of the system pointer.
+- The agent's mouse sits behind the `MouseSink` interface (`agent/src/mouse_sink.hpp`) and the protocol carries relative motion, so the receiver decides what it moves: the system pointer (`UInputMouse`) or the SteamVR laser of FrameBridge's driver (`LaserMouse`, over the driver's socket `$XDG_RUNTIME_DIR/framebridge-laser.sock`).
 - The agent takes keys through the `KeySink` interface (`agent/src/key_sink.hpp`). Another keyboard can speak the same protocol directly: take `protocol/framebridge_protocol.{h,c}`.
 - `VrKeyboard` (`agent/src/vr_keyboard.{hpp,cpp}`) watches keyboards opening. It loads SteamVR's `libopenvr_api.so` at run time, so the agent runs without SteamVR and never starts it.
 - The clipboard sits behind the `Clipboard` interface (`agent/src/clipboard.hpp`). There is an X11 implementation (Gamescope); a Wayland one can be added for the Desktop mode.
@@ -83,6 +84,16 @@ Restart the helper after editing the file.
 
 Connection log: `%LOCALAPPDATA%\FrameBridge\framebridge.log`. It holds neither typed keys nor clipboard contents.
 
+### 3. The mouse laser in SteamVR (optional)
+
+Without it the mouse moves only the system pointer. With it the mouse aims a laser at the SteamVR dashboard and overlays, as a controller does:
+
+```powershell
+.\driver\deploy.ps1 -Frame steamos@<frame-ip> -Register
+```
+
+The script builds the driver on the Frame the same way, installs it into `~/.local/share/framebridge/driver/framebridge` and registers it with SteamVR (`vrpathreg adddriver`; nothing in SteamVR's or Steam's own folders changes). SteamVR loads it on its next start. `-Unregister` takes it away again.
+
 ### Interface language
 
 The helper's menu, banner and notifications come in English and Russian. By default the language follows Windows; change it with "Interface language" in the menu. The strings are in `pc/FrameBridge/Languages/<tag>.json`: flat JSON of key → text, where `language.name` is the language's own name. To add a language without rebuilding, put such a file into `%APPDATA%\FrameBridge\languages` (for example `de.json`) and restart the helper. A key missing from a translation shows in English. A file named after a built-in language adds to and overrides its strings.
@@ -91,7 +102,7 @@ The helper's menu, banner and notifications come in English and Russian. By defa
 
 - **Keyboard capture** turns on and off with the hotkey (`Ctrl+Alt+F12`), a left click on the tray icon or the menu. While capturing, the icon is orange and every physical key goes to the Frame: Windows doesn't see them, Win, Alt+Tab and Ctrl+Esc included. Only Ctrl+Alt+Del and Win+L stay with Windows: they are its secure combinations.
 - **The mouse** is captured with the keyboard (turn that off with "Capture the mouse too"). The Windows pointer freezes in the middle of the screen while motion, buttons (side ones included) and the wheel go to the Frame. When capture ends, the pointer goes back where it was. While the mouse is captured the tray icon can't be clicked: end capture with the hotkey.
-- On the Frame the mouse moves the system pointer: in the Desktop mode, in a stream and in 2D applications. The SteamVR dashboard, the Full Keyboard panel and other VR overlays are driven by controller lasers; the mouse doesn't act on them.
+- On the Frame the mouse moves the system pointer: in the Desktop mode, in a stream and in 2D applications. With the laser driver installed (step 3) it aims a laser instead: the first motion shows it where you look, motion turns it, the left button is its trigger, and it goes when capture ends. The laser takes a hand in SteamVR while it is shown, the one that doesn't hold the dashboard's pointer, and presses its trigger once to take the pointer. When it goes, SteamVR gives the pointer to one of the controllers; press a controller's trigger to move it there. While both real controllers are in use SteamVR gives the laser no hand, and it can't take the pointer: put a controller down first. The wheel and the right button don't reach the laser yet.
 - If the mouse is too fast or too slow on the Frame (Windows and the Frame each add their own acceleration), change `MouseSensitivity`.
 - While capturing, a banner "The keyboard types on the Frame" stays on the screen with the mouse pointer, with a hint on how to get the keyboard back. It takes no focus and lets mouse clicks through. When capture ends, "The keyboard is back on the PC" shows for a second, and "Lost the Frame" when the connection drops. Instead of the banner you can choose a Windows notification or the tray icon only ("Show capture" in the menu).
 - Capture ends by itself when the connection to the Frame is lost, when Windows locks or switches user, and when the helper exits. Each time the Frame is told to release every key.
@@ -135,6 +146,7 @@ The script starts two agents with `--keys none` (keys go nowhere), sends key pre
 
 ```powershell
 ssh steamos@<frame-ip> rm ~/.local/bin/framebridge-agent
+.\driver\deploy.ps1 -Frame steamos@<frame-ip> -Unregister
 ```
 
 On the PC: turn autostart off in the menu, exit the helper and delete `%APPDATA%\FrameBridge` and `%LOCALAPPDATA%\FrameBridge`.

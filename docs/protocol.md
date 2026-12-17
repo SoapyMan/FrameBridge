@@ -38,7 +38,7 @@ Receivers ignore unknown types and unknown settings keys.
 ## Rules
 
 - **Keys** are evdev codes (`KEY_A` = 30, `KEY_LEFTSHIFT` = 42 ...), never Windows scan codes or virtual keys and never a keyboard's logical key IDs. The client sends no auto-repeat: the server, or the compositor behind it, repeats held keys.
-- **Mouse** motion is relative, so a receiver decides what it moves: the agent moves a system pointer through a virtual mouse; a VR shell could move a panel or laser cursor instead. The agent creates its mouse device on the first mouse frame only.
+- **Mouse** motion is relative, so a receiver decides what it moves: the agent moves a system pointer through a virtual mouse, or, with FrameBridge's SteamVR driver listening, turns that driver's laser (the driver's own socket, not this protocol). The agent creates its mouse device on the first mouse frame only.
 - **Liveness:** each side sends something at least every 500 ms (a HEARTBEAT when idle). A server that hears nothing for 2.5 s releases every key the client holds and keeps the session, and after 30 s of silence it ends the session; a client that hears nothing for 2.5 s drops the link and reconnects.
 - **Release paths:** the server releases every held key on RELEASE_ALL, on silence, on end of stream and on exit. The client sends RELEASE_ALL whenever it stops capturing.
 - **Clipboard:** sent only in the directions the client's `clipboard` setting allows (`off`, `to-frame`, `to-pc`, `both`; default `off`). With `to-pc`/`both` off the server does not read the clipboard at all. Neither side sends back text it just received. Contents are never logged.
