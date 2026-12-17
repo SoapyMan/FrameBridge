@@ -75,7 +75,7 @@
 
 - FK слушает `$XDG_RUNTIME_DIR/framekeyboard/remote-keys.sock` (права 0600, проверка `SO_PEERCRED` uid == свой, рядом с `vr.sock` из `src/instance.cpp`). **Ни одного TCP-порта**, даже на localhost.
 - Подключение с ПК, вариант A (рекомендую): в бинарник форка добавить режим-ретранслятор `framekeyboard --remote-keys`. Он подключается к сокету запущенного экземпляра и копирует stdin туда. PC-приложение просто запускает
-  `ssh -T -o BatchMode=yes steamos@192.168.1.195 ~/.local/bin/framekeyboard --remote-keys`
+  `ssh -T -o BatchMode=yes steamos@<frame-ip> ~/.local/bin/framekeyboard --remote-keys`
   и пишет события в stdin ssh. Ни форвардинга, ни socat, ни портов: авторизация существующим ключом, а разрыв ssh означает EOF и отпускание всех клавиш.
 - Вариант B: `ssh -N -L 127.0.0.1:47811:/run/user/1000/framekeyboard/remote-keys.sock ...` (OpenSSH умеет форвардить на удалённый unix-сокет). Но тогда открыт локальный порт на ПК.
 - Включение: флаг в `config.json` (`remote_keyboard.enabled`, по умолчанию false) плюс опционально переключатель в карточке Integration. Сокет существует, только пока функция включена.
@@ -159,7 +159,7 @@ Pinyin/Zhuyin на встроенных моделях, ленивая загр�
 
 ```
 ПК: fk-remote (трей-приложение, автозапуск при входе в Windows)
-   │  ssh -T steamos@192.168.1.195 fk-remote-agent --attach   (stdio, ключ, без портов)
+   │  ssh -T steamos@<frame-ip> fk-remote-agent --attach   (stdio, ключ, без портов)
 Frame: fk-remote-agent --attach  ── stdio → unix-сокет агента
 Frame: fk-remote-agent (systemd --user служба, без VR)
    ├─ буфер обмена Frame: чтение и запись

@@ -75,6 +75,10 @@ sealed class TrayApp : ApplicationContext
         };
         UpdateUi();
         link_.Start();
+        if (string.IsNullOrWhiteSpace(settings_.Host))
+        {
+            ui_.Post(_ => AskAddress(), null); // first start: nowhere to connect yet
+        }
     }
 
     Hotkey ParseHotkey()
@@ -219,6 +223,7 @@ sealed class TrayApp : ApplicationContext
         autostartItem_.Click += (_, _) => Autostart.Set(!Autostart.Enabled);
         menu.Items.Add(autostartItem_);
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(Ui.T("menu.address"), null, (_, _) => AskAddress());
         menu.Items.Add(Ui.T("menu.reconnect"), null, (_, _) => link_.Reconnect());
         menu.Items.Add(Ui.T("menu.settings"), null, (_, _) => Open(Settings.FilePath));
         menu.Items.Add(Ui.T("menu.log"), null, (_, _) => Open(Log.Path_));
@@ -284,6 +289,20 @@ sealed class TrayApp : ApplicationContext
                 indicator_.ShowMessage(Ui.T("banner.headset_off"), Ui.T("banner.headset_off.detail"), 2000);
             }
         }
+        UpdateUi();
+    }
+
+    void AskAddress()
+    {
+        var address = AddressDialog.Ask(settings_.Host);
+        if (address == null || address == settings_.Host)
+        {
+            return;
+        }
+        settings_.Host = address;
+        settings_.Save();
+        Log.Write("Frame address changed");
+        link_.Reconnect();
         UpdateUi();
     }
 
@@ -454,6 +473,7 @@ sealed class TrayApp : ApplicationContext
         {
             LinkState.Connected => Ui.T("status.connected"),
             LinkState.Connecting => Ui.T("status.connecting"),
+            _ when string.IsNullOrWhiteSpace(settings_.Host) => Ui.T("status.no_address"),
             _ => Ui.T("status.searching"),
         };
         if (connected && headsetOff_)

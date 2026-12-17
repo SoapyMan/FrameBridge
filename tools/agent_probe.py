@@ -4,7 +4,7 @@ Starts two agents with `--keys none` (keys go nowhere): A sends key frames
 and sets the Frame clipboard to a random marker, B watches the clipboard and
 must report the marker. This overwrites the Frame's clipboard once.
 
-    python tools/agent_probe.py steamos@192.168.1.195
+    python tools/agent_probe.py steamos@<frame-ip>
 """
 import os
 import queue
@@ -69,7 +69,9 @@ class Agent:
 
 
 def main():
-    host = sys.argv[1] if len(sys.argv) > 1 else "steamos@192.168.1.195"
+    if len(sys.argv) < 2:
+        sys.exit("usage: agent_probe.py steamos@<frame-ip>")
+    host = sys.argv[1]
     a = Agent(host, "A")
     b = Agent(host, "B")
     a.send(frame(SETTINGS, b"clipboard=both\n"))

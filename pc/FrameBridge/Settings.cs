@@ -13,7 +13,7 @@ enum AutoCaptureMode { Off, ExceptStream, Always }
 // the user's own key, as configured for OpenSSH.
 sealed class Settings
 {
-    public string Host { get; set; } = "192.168.1.195";
+    public string Host { get; set; } = ""; // the Frame's address; asked for when empty
     public string User { get; set; } = "steamos";
     public int Port { get; set; } = 22;
     // Empty: OpenSSH's default keys and ~/.ssh/config.

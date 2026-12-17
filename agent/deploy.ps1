@@ -2,12 +2,12 @@
 # ~/.local/bin/framebridge-agent. The sources go to a temporary folder on the
 # Frame, which is removed afterwards: no source checkout stays there.
 #
-#   .\agent\deploy.ps1 -Frame steamos@192.168.1.195
+#   .\agent\deploy.ps1 -Frame steamos@<frame-ip>
 #
 # Needs key-based ssh (no password prompts) and, on the Frame, the compiler,
 # cmake, ninja and the libxcb headers that SteamOS on the Frame ships.
 param(
-    [string]$Frame = 'steamos@192.168.1.195',
+    [Parameter(Mandatory)][string]$Frame,
     [switch]$NoInstall,
     [switch]$SelfTest
 )

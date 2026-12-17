@@ -42,10 +42,10 @@ Modularity:
 
 ### 1. The agent on the Frame
 
-You need key-based SSH login to the Frame (no password) and PowerShell on the PC:
+You need key-based SSH login to the Frame (no password) and PowerShell on the PC. `<frame-ip>` is the Frame's address in your network (Settings → Internet on the Frame, or your router):
 
 ```powershell
-.\agent\deploy.ps1 -Frame steamos@192.168.1.195 -SelfTest
+.\agent\deploy.ps1 -Frame steamos@<frame-ip> -SelfTest
 ```
 
 The script copies the agent's sources to a temporary folder on the Frame, builds them there (SteamOS on the Frame already has the compiler and libraries), runs the tests and installs `~/.local/bin/framebridge-agent`. Then the temporary folder is removed. The build runs at idle priority with one job, so VR keeps running smoothly. With `-SelfTest` the agent also creates a virtual keyboard, grabs it exclusively and checks that a key press arrives; nothing is typed into applications.
@@ -65,7 +65,7 @@ Settings are in `%APPDATA%\FrameBridge\settings.json` ("Open settings…" in the
 
 | Key | Default | What it is |
 |---|---|---|
-| `Host`, `User`, `Port` | `192.168.1.195`, `steamos`, `22` | the Frame's address |
+| `Host`, `User`, `Port` | empty, `steamos`, `22` | the Frame's address; the helper asks for `Host` when it is empty (also "Frame address…" in the menu) |
 | `IdentityFile` | empty | path to the key; empty: OpenSSH's keys and `~/.ssh/config` |
 | `SshPath` | `C:\Windows\System32\OpenSSH\ssh.exe` | which ssh to run |
 | `AgentCommand` | `~/.local/bin/framebridge-agent` | the command on the Frame |
@@ -94,7 +94,7 @@ The helper's menu, banner and notifications come in English and Russian. By defa
 On its first start FrameBridge carries over the settings from `%APPDATA%\FkRemote\settings.json` (replacing the old agent command `fk-remote-agent` with the new one) and the autostart entry. It leaves the old folders alone. Install the agent on the Frame again with `deploy.ps1` and remove the old one:
 
 ```powershell
-ssh steamos@192.168.1.195 rm ~/.local/bin/fk-remote-agent
+ssh steamos@<frame-ip> rm ~/.local/bin/fk-remote-agent
 ```
 
 ## Usage
@@ -123,7 +123,7 @@ ssh steamos@192.168.1.195 rm ~/.local/bin/fk-remote-agent
 
 **Headset off.** The agent watches the headset's activity in SteamVR: the headset is off as soon as SteamVR no longer sees a user wearing it (activity level `Idle`, right after taking it off on the Frame). The helper then releases keyboard and mouse and shows "Headset off". While the headset is off, a keyboard opening on the Frame doesn't start capture; the hotkey still works.
 
-- You can check that the events arrive without the helper: `ssh steamos@192.168.1.195 '~/.local/bin/framebridge-agent --watch-vr-keyboard 60'` prints keyboards opening and closing and the headset's activity changes for a minute.
+- You can check that the events arrive without the helper: `ssh steamos@<frame-ip> '~/.local/bin/framebridge-agent --watch-vr-keyboard 60'` prints keyboards opening and closing and the headset's activity changes for a minute.
 
 **Clipboard** (the "Clipboard" menu):
 - *PC → Frame*: what you copy on the PC becomes the Frame's clipboard at once, both in Steam (`:0`) and in applications (`:1`).
@@ -136,7 +136,7 @@ ssh steamos@192.168.1.195 rm ~/.local/bin/fk-remote-agent
 ## Checking without typing
 
 ```powershell
-python .\tools\agent_probe.py steamos@192.168.1.195
+python .\tools\agent_probe.py steamos@<frame-ip>
 ```
 
 The script starts two agents with `--keys none` (keys go nowhere), sends key presses and checks the clipboard round trip. This **overwrites the Frame's clipboard once**.
@@ -144,7 +144,7 @@ The script starts two agents with `--keys none` (keys go nowhere), sends key pre
 ## Uninstalling
 
 ```powershell
-ssh steamos@192.168.1.195 rm ~/.local/bin/framebridge-agent
+ssh steamos@<frame-ip> rm ~/.local/bin/framebridge-agent
 ```
 
 On the PC: turn autostart off in the menu, exit the helper and delete `%APPDATA%\FrameBridge` and `%LOCALAPPDATA%\FrameBridge`.

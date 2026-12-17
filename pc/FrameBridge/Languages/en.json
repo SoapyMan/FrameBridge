@@ -49,5 +49,11 @@
   "notify.keyboard_mouse": "Keyboard and mouse control the Frame. Back to the PC: {0}",
   "notify.lost": "Lost the Frame, the keyboard is back on the PC",
   "notify.released": "The keyboard is back on the PC",
-  "notify.no_link": "No connection to the Frame: capture is not on."
+  "notify.no_link": "No connection to the Frame: capture is not on.",
+  "menu.address": "Frame address…",
+  "address.title": "FrameBridge: Frame address",
+  "address.prompt": "The Frame's IP address or host name in your network (Settings → Internet on the Frame). Login goes through your SSH key as the user set in settings.json (steamos by default).",
+  "address.ok": "OK",
+  "address.cancel": "Cancel",
+  "status.no_address": "Frame address not set"
 }

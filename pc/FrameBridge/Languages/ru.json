@@ -49,5 +49,11 @@
   "notify.keyboard_mouse": "Клавиатура и мышь управляют Frame. Вернуть ПК: {0}",
   "notify.lost": "Связь с Frame потеряна, клавиатура снова на ПК",
   "notify.released": "Клавиатура снова на ПК",
-  "notify.no_link": "Нет связи с Frame — захват не включён."
+  "notify.no_link": "Нет связи с Frame — захват не включён.",
+  "menu.address": "Адрес Frame…",
+  "address.title": "FrameBridge: адрес Frame",
+  "address.prompt": "IP-адрес или имя Frame в вашей сети (Настройки → Интернет на Frame). Вход идёт по вашему SSH-ключу от имени пользователя из settings.json (по умолчанию steamos).",
+  "address.ok": "ОК",
+  "address.cancel": "Отмена",
+  "status.no_address": "Адрес Frame не задан"
 }

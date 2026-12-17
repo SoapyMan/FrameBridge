@@ -15,6 +15,7 @@ sealed class AgentLink : IDisposable
     readonly Func<Settings> settings_;
     readonly BlockingCollection<byte[]> outgoing_ = new(4096);
     readonly CancellationTokenSource stop_ = new();
+    readonly AutoResetEvent wake_ = new(false);
     readonly Thread thread_;
     Process? process_;
     volatile LinkState state_ = LinkState.Disconnected;
@@ -53,8 +54,10 @@ sealed class AgentLink : IDisposable
     }
 
     // Ends the current session; the loop connects again at once.
+    // Also ends the wait between attempts, so a new address is tried at once.
     public void Reconnect()
     {
+        wake_.Set();
         try
         {
             process_?.Kill(true);
@@ -96,7 +99,7 @@ sealed class AgentLink : IDisposable
             // A session that lasted a while was a real one: retry quickly.
             pause = ran > TimeSpan.FromSeconds(30) ? TimeSpan.FromSeconds(2)
                                                    : TimeSpan.FromSeconds(Math.Min(30, pause.TotalSeconds * 2));
-            stop_.Token.WaitHandle.WaitOne(pause);
+            WaitHandle.WaitAny(new[] { stop_.Token.WaitHandle, wake_ }, pause);
         }
     }
 
@@ -108,6 +111,10 @@ sealed class AgentLink : IDisposable
     void Session()
     {
         var settings = settings_();
+        if (string.IsNullOrWhiteSpace(settings.Host))
+        {
+            return; // nowhere to go until the user names the Frame
+        }
         SetState(LinkState.Connecting);
         var arguments = new List<string>
         {

@@ -42,10 +42,10 @@ FrameBridge.exe (трей) ──ssh -T steamos@frame ~/.local/bin/framebridge-a
 
 ### 1. Агент на Frame
 
-Нужны вход на Frame по SSH-ключу (без пароля) и PowerShell на ПК:
+Нужны вход на Frame по SSH-ключу (без пароля) и PowerShell на ПК. `<frame-ip>` — адрес Frame в вашей сети (Настройки → Интернет на Frame или список устройств в роутере):
 
 ```powershell
-.\agent\deploy.ps1 -Frame steamos@192.168.1.195 -SelfTest
+.\agent\deploy.ps1 -Frame steamos@<frame-ip> -SelfTest
 ```
 
 Скрипт копирует исходники агента во временную папку на Frame, собирает их там (компилятор и библиотеки в SteamOS на Frame уже есть), запускает тесты и устанавливает `~/.local/bin/framebridge-agent`. Затем временная папка удаляется. Сборка идёт с самым низким приоритетом в один поток, чтобы VR не тормозил. С `-SelfTest` агент дополнительно создаёт виртуальную клавиатуру, эксклюзивно её захватывает и проверяет, что нажатие доходит. В приложения при этом ничего не печатается.
@@ -65,7 +65,7 @@ dotnet build .\pc\FrameBridge -c Release
 
 | Ключ | По умолчанию | Что это |
 |---|---|---|
-| `Host`, `User`, `Port` | `192.168.1.195`, `steamos`, `22` | адрес Frame |
+| `Host`, `User`, `Port` | пусто, `steamos`, `22` | адрес Frame; если `Host` пуст, хелпер спросит его сам (это же пункт меню «Адрес Frame…») |
 | `IdentityFile` | пусто | путь к ключу; пусто — ключи OpenSSH и `~/.ssh/config` |
 | `SshPath` | `C:\Windows\System32\OpenSSH\ssh.exe` | какой ssh запускать |
 | `AgentCommand` | `~/.local/bin/framebridge-agent` | команда на Frame |
@@ -94,7 +94,7 @@ dotnet build .\pc\FrameBridge -c Release
 При первом запуске FrameBridge переносит настройки из `%APPDATA%\FkRemote\settings.json` (команду старого агента `fk-remote-agent` заменяет на новую) и запись автозапуска. Старые папки не трогает. Агент на Frame поставьте заново через `deploy.ps1`, а старый удалите:
 
 ```powershell
-ssh steamos@192.168.1.195 rm ~/.local/bin/fk-remote-agent
+ssh steamos@<frame-ip> rm ~/.local/bin/fk-remote-agent
 ```
 
 ## Использование
@@ -123,7 +123,7 @@ ssh steamos@192.168.1.195 rm ~/.local/bin/fk-remote-agent
 
 **Снятый шлем.** Агент следит за активностью шлема в SteamVR: шлем снят, как только SteamVR перестаёт видеть на нём пользователя (уровень активности `Idle`, на Frame сразу после снятия). Тогда хелпер отпускает клавиатуру и мышь и показывает «Шлем снят». Пока шлем снят, клавиатура, открывшаяся на Frame, захват не включает; хоткей по-прежнему работает.
 
-- Проверить, что события доходят, можно без хелпера: `ssh steamos@192.168.1.195 '~/.local/bin/framebridge-agent --watch-vr-keyboard 60'` печатает открытия и закрытия клавиатуры и смену активности шлема в течение минуты.
+- Проверить, что события доходят, можно без хелпера: `ssh steamos@<frame-ip> '~/.local/bin/framebridge-agent --watch-vr-keyboard 60'` печатает открытия и закрытия клавиатуры и смену активности шлема в течение минуты.
 
 **Буфер обмена** (меню «Буфер обмена»):
 - *ПК → Frame*: при копировании на ПК текст сразу становится буфером обмена Frame, причём и в Steam (`:0`), и в приложениях (`:1`).
@@ -136,7 +136,7 @@ ssh steamos@192.168.1.195 rm ~/.local/bin/fk-remote-agent
 ## Проверка без печати
 
 ```powershell
-python .\tools\agent_probe.py steamos@192.168.1.195
+python .\tools\agent_probe.py steamos@<frame-ip>
 ```
 
 Скрипт запускает два агента с `--keys none` (клавиши никуда не уходят), отправляет нажатия и проверяет буфер обмена по кругу. При этом **один раз перезаписывается буфер обмена Frame**.
@@ -144,7 +144,7 @@ python .\tools\agent_probe.py steamos@192.168.1.195
 ## Удаление
 
 ```powershell
-ssh steamos@192.168.1.195 rm ~/.local/bin/framebridge-agent
+ssh steamos@<frame-ip> rm ~/.local/bin/framebridge-agent
 ```
 
 На ПК: выключите автозапуск в меню, выйдите из хелпера и удалите `%APPDATA%\FrameBridge` и `%LOCALAPPDATA%\FrameBridge`.
