@@ -7,10 +7,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <AssemblyName>FkRemote</AssemblyName>
-    <RootNamespace>FkRemote</RootNamespace>
+    <AssemblyName>FrameBridge</AssemblyName>
+    <RootNamespace>FrameBridge</RootNamespace>
     <Version>0.1.0</Version>
-    <Product>FK Remote</Product>
+    <Product>FrameBridge</Product>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
 

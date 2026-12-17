@@ -1,11 +1,11 @@
-# FK Remote protocol, version 2
+# FrameBridge protocol, version 2
 
-A byte stream between a client (the PC helper) and a server (the Frame agent, or a keyboard that embeds `remote/protocol/fkremote_protocol.{h,c}`). The transport is any reliable ordered stream; FK Remote uses the stdin/stdout of `ssh -T host fk-remote-agent`, so there is no listening port.
+A byte stream between a client (the PC helper) and a server (the Frame agent, or a keyboard that embeds `protocol/framebridge_protocol.{h,c}`). The transport is any reliable ordered stream; FrameBridge uses the stdin/stdout of `ssh -T host framebridge-agent`, so there is no listening port.
 
 ## Handshake
 
-1. Client sends the line `FKREMOTE 2\n`.
-2. Server answers one line: `OK 2 <name> <version> [key=value ...]\n`, for example `OK 2 fk-remote-agent 0.1.0 keys=uinput clipboard=x11`, or `ERR <code>\n` and closes.
+1. Client sends the line `FRAMEBRIDGE 2\n`.
+2. Server answers one line: `OK 2 <name> <version> [key=value ...]\n`, for example `OK 2 framebridge-agent 0.1.0 keys=uinput clipboard=x11`, or `ERR <code>\n` and closes.
 
 Lines are at most 256 bytes. Everything after the handshake is frames.
 

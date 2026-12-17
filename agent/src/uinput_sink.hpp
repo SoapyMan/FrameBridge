@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <set>
 
-namespace fkremote {
+namespace framebridge {
 
 // A virtual kernel keyboard. The compositor (Gamescope, or KWin in Desktop
 // mode) reads it like any USB keyboard and applies its own keymap, so
@@ -35,4 +35,4 @@ std::filesystem::path uinput_event_node(int fd);
 // Highest evdev code the device declares and accepts.
 inline constexpr std::uint16_t max_key_code = 248; // KEY_MICMUTE
 
-} // namespace fkremote
+} // namespace framebridge

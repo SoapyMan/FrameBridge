@@ -1,10 +1,10 @@
-"""Checks fk-remote-agent on the Frame end to end over ssh, typing nothing.
+"""Checks framebridge-agent on the Frame end to end over ssh, typing nothing.
 
 Starts two agents with `--keys none` (keys go nowhere): A sends key frames
 and sets the Frame clipboard to a random marker, B watches the clipboard and
 must report the marker. This overwrites the Frame's clipboard once.
 
-    python remote/tools/agent_probe.py steamos@192.168.1.195
+    python tools/agent_probe.py steamos@192.168.1.195
 """
 import os
 import queue
@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 
-AGENT = "~/.local/bin/fk-remote-agent"
+AGENT = "~/.local/bin/framebridge-agent"
 KEY, HEARTBEAT, RELEASE_ALL, MOUSE_MOVE, MOUSE_WHEEL, MOUSE_BUTTON = 1, 2, 3, 4, 5, 6
 CLIPBOARD, SETTINGS, STATUS = 10, 12, 30
 
@@ -31,7 +31,7 @@ class Agent:
             ["ssh", "-T", "-o", "BatchMode=yes", host, AGENT + " --keys none --mouse none"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.frames = queue.Queue()
-        self.process.stdin.write(b"FKREMOTE 2\n")
+        self.process.stdin.write(b"FRAMEBRIDGE 2\n")
         self.process.stdin.flush()
         line = self.process.stdout.readline()
         if not line.startswith(b"OK 2 "):
@@ -82,7 +82,7 @@ def main():
     a.send(frame(MOUSE_BUTTON, struct.pack("<HB", 0x110, 1)))
     a.send(frame(MOUSE_WHEEL, struct.pack("<hh", 120, 0)))
     a.send(frame(RELEASE_ALL))
-    marker = "fk-remote probe " + secrets.token_hex(4) + " Привет"
+    marker = "framebridge probe " + secrets.token_hex(4) + " Привет"
     time.sleep(0.5)
     a.send(frame(CLIPBOARD, struct.pack("<Q", 1) + marker.encode()))
     deadline = time.time() + 5

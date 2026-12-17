@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 
-namespace FkRemote;
+namespace FrameBridge;
 
 // The keyboard layouts installed in Windows, as the Frame's XKB layout
 // names: the Frame types the PC's language by switching its X servers'

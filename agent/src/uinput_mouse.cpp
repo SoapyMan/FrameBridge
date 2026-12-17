@@ -11,7 +11,7 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
-namespace fkremote {
+namespace framebridge {
 
 UInputMouse::UInputMouse() {
     fd_ = ::open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
@@ -41,7 +41,7 @@ UInputMouse::UInputMouse() {
     setup.id.vendor = 0x1209; // pid.codes test range, as the keyboard
     setup.id.product = 0xf4e8;
     setup.id.version = 2;
-    std::strncpy(setup.name, "FK Remote Mouse", UINPUT_MAX_NAME_SIZE - 1);
+    std::strncpy(setup.name, "FrameBridge Mouse", UINPUT_MAX_NAME_SIZE - 1);
     check(::ioctl(fd_, UI_DEV_SETUP, &setup), "UI_DEV_SETUP");
     check(::ioctl(fd_, UI_DEV_CREATE), "UI_DEV_CREATE");
 }
@@ -128,4 +128,4 @@ void UInputMouse::release_all() {
     held_.clear();
 }
 
-} // namespace fkremote
+} // namespace framebridge

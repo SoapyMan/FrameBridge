@@ -1,12 +1,12 @@
 using System.Buffers.Binary;
 using System.Text;
 
-namespace FkRemote;
+namespace FrameBridge;
 
-// FK Remote wire protocol v2 (remote/docs/protocol.md, remote/protocol/fkremote_protocol.h).
+// FrameBridge wire protocol v2 (docs/protocol.md, protocol/framebridge_protocol.h).
 static class Protocol
 {
-    public const string Hello = "FKREMOTE 2\n";
+    public const string Hello = "FRAMEBRIDGE 2\n";
     public const int HeaderSize = 5;
     public const int MaxPayload = 1024 * 1024 + 64;
     public const int MaxClipboardBytes = 1024 * 1024;

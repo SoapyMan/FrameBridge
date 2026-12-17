@@ -9,7 +9,7 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
-namespace fkremote {
+namespace framebridge {
 
 UInputSink::UInputSink() {
     fd_ = ::open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
@@ -36,7 +36,7 @@ UInputSink::UInputSink() {
     setup.id.vendor = 0x1209; // pid.codes test range
     setup.id.product = 0xf4e7;
     setup.id.version = 2;
-    std::strncpy(setup.name, "FK Remote Keyboard", UINPUT_MAX_NAME_SIZE - 1);
+    std::strncpy(setup.name, "FrameBridge Keyboard", UINPUT_MAX_NAME_SIZE - 1);
     check(::ioctl(fd_, UI_DEV_SETUP, &setup), "UI_DEV_SETUP");
     check(::ioctl(fd_, UI_DEV_CREATE), "UI_DEV_CREATE");
 }
@@ -105,4 +105,4 @@ std::filesystem::path uinput_event_node(int fd) {
     return {};
 }
 
-} // namespace fkremote
+} // namespace framebridge

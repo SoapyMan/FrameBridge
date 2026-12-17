@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <set>
 
-namespace fkremote {
+namespace framebridge {
 
 // A virtual kernel mouse, a device of its own beside the virtual keyboard so
 // the compositor classifies each correctly. It moves the system pointer of
@@ -35,4 +35,4 @@ class UInputMouse : public MouseSink {
     int vertical_rest_{}, horizontal_rest_{};
 };
 
-} // namespace fkremote
+} // namespace framebridge

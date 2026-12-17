@@ -2,11 +2,11 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 
-namespace FkRemote;
+namespace FrameBridge;
 
 enum LinkState { Disconnected, Connecting, Connected }
 
-// Keeps one ssh session to fk-remote-agent on the Frame, reconnecting with a
+// Keeps one ssh session to framebridge-agent on the Frame, reconnecting with a
 // growing pause while the Frame sleeps or is away. The agent's stdin/stdout
 // carry protocol frames; its stderr goes to the log. Events are raised on
 // background threads.
@@ -24,8 +24,8 @@ sealed class AgentLink : IDisposable
     public event Action<string>? StatusReceived;
     public event Action<string>? ClipboardReceived;
     public event Action? Connected;
-    // The Frame keyboard's panel (Full Keyboard fork), or None when there is
-    // no such keyboard or it went away.
+    // Whether a keyboard is open on the Frame (SteamVR's or Full Keyboard's),
+    // or None when the agent can't tell or went away.
     public event Action<PanelState>? PanelReceived;
     // Whether the Frame's headset is on, when that changes.
     public event Action<bool>? HeadsetReceived;

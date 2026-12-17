@@ -1,6 +1,6 @@
 #include "session.hpp"
 
-#include "fkremote_protocol.h"
+#include "framebridge_protocol.h"
 #include "version.hpp"
 
 #include <cerrno>
@@ -11,7 +11,7 @@
 #include <unistd.h>
 #include <vector>
 
-namespace fkremote {
+namespace framebridge {
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -57,18 +57,18 @@ bool Session::send_panel(const VrKeyboard::State& state) {
     }
     const char payload[3] = {static_cast<char>(state.open ? 1 : 0), static_cast<char>(target),
                              static_cast<char>(state.open ? 1 : 0)};
-    return send(FKR_PANEL, payload, sizeof payload);
+    return send(FBR_PANEL, payload, sizeof payload);
 }
 
 MouseSink* Session::mouse() {
     if (!mouse_ && make_mouse_ && !mouse_failed_) {
         try {
             mouse_ = make_mouse_();
-            std::cerr << "fk-remote-agent: mouse goes to " << mouse_->name() << '\n';
+            std::cerr << "framebridge-agent: mouse goes to " << mouse_->name() << '\n';
             status(0, "mouse: " + mouse_->name());
         } catch (const std::exception& error) {
             mouse_failed_ = true; // said once; mouse frames are then dropped
-            std::cerr << "fk-remote-agent: no mouse: " << error.what() << '\n';
+            std::cerr << "framebridge-agent: no mouse: " << error.what() << '\n';
             status(2, std::string("no mouse: ") + error.what());
         }
     }
@@ -99,23 +99,23 @@ bool Session::write_all(const void* data, std::size_t size) {
 }
 
 bool Session::send(unsigned type, const void* payload, std::uint32_t length) {
-    unsigned char header[FKR_HEADER_SIZE];
-    fkr_header(header, static_cast<std::uint8_t>(type), length);
+    unsigned char header[FBR_HEADER_SIZE];
+    fbr_header(header, static_cast<std::uint8_t>(type), length);
     return write_all(header, sizeof header) && (length == 0 || write_all(payload, length));
 }
 
 bool Session::status(int level, const std::string& text) {
     std::string payload(1, static_cast<char>(level));
     payload += text;
-    return send(FKR_STATUS, payload.data(), static_cast<std::uint32_t>(payload.size()));
+    return send(FBR_STATUS, payload.data(), static_cast<std::uint32_t>(payload.size()));
 }
 
-// The client speaks first: one line, "FKREMOTE 2". Read byte by byte so no
+// The client speaks first: one line, "FRAMEBRIDGE 2". Read byte by byte so no
 // frame bytes that follow it are consumed here.
 bool Session::handshake() {
     std::string line;
     const auto started = Clock::now();
-    while (line.size() < FKR_MAX_LINE) {
+    while (line.size() < FBR_MAX_LINE) {
         pollfd descriptor{in_, POLLIN, 0};
         const int remaining = static_cast<int>(10000 - seconds_since(started) * 1000);
         if (remaining <= 0 || ::poll(&descriptor, 1, remaining) <= 0) {
@@ -130,12 +130,12 @@ bool Session::handshake() {
             break;
         }
     }
-    if (line != FKR_HELLO) {
+    if (line != FBR_HELLO) {
         write_all("ERR version\n", 12);
         return false;
     }
     std::ostringstream reply;
-    reply << "OK " << FKR_VERSION << " fk-remote-agent " << agent_version << " keys=" << keys_.name()
+    reply << "OK " << FBR_VERSION << " framebridge-agent " << agent_version << " keys=" << keys_.name()
           << " clipboard=" << (clipboard_ ? "x11" : "off") << '\n';
     const auto text = reply.str();
     return write_all(text.data(), text.size());
@@ -159,7 +159,7 @@ void Session::apply_settings(const std::string& lines) {
             if (clipboard_) {
                 clipboard_->set_watch(mode_ == ClipboardMode::ToPc || mode_ == ClipboardMode::Both);
             }
-            std::cerr << "fk-remote-agent: clipboard " << mode_name(mode_) << '\n';
+            std::cerr << "framebridge-agent: clipboard " << mode_name(mode_) << '\n';
         } else if (key == "layout") {
             // Keys held now were typed in the old layout; they come up
             // there too, as only their key codes travel.
@@ -174,44 +174,44 @@ void Session::apply_settings(const std::string& lines) {
 
 bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_t length) {
     switch (type) {
-    case FKR_KEY:
+    case FBR_KEY:
         if (length >= 3) {
-            keys_.key(fkr_get_u16(payload), payload[2] != 0);
+            keys_.key(fbr_get_u16(payload), payload[2] != 0);
         }
         return true;
-    case FKR_RELEASE_ALL:
+    case FBR_RELEASE_ALL:
         release_all();
         return true;
-    case FKR_MOUSE_MOVE:
+    case FBR_MOUSE_MOVE:
         if (length >= 4) {
             if (auto* pointer = mouse()) {
-                pointer->move(static_cast<std::int16_t>(fkr_get_u16(payload)),
-                              static_cast<std::int16_t>(fkr_get_u16(payload + 2)));
+                pointer->move(static_cast<std::int16_t>(fbr_get_u16(payload)),
+                              static_cast<std::int16_t>(fbr_get_u16(payload + 2)));
             }
         }
         return true;
-    case FKR_MOUSE_WHEEL:
+    case FBR_MOUSE_WHEEL:
         if (length >= 4) {
             if (auto* pointer = mouse()) {
-                pointer->wheel(static_cast<std::int16_t>(fkr_get_u16(payload)),
-                               static_cast<std::int16_t>(fkr_get_u16(payload + 2)));
+                pointer->wheel(static_cast<std::int16_t>(fbr_get_u16(payload)),
+                               static_cast<std::int16_t>(fbr_get_u16(payload + 2)));
             }
         }
         return true;
-    case FKR_MOUSE_BUTTON:
+    case FBR_MOUSE_BUTTON:
         if (length >= 3) {
             if (auto* pointer = mouse()) {
-                pointer->button(fkr_get_u16(payload), payload[2] != 0);
+                pointer->button(fbr_get_u16(payload), payload[2] != 0);
             }
         }
         return true;
-    case FKR_CLIPBOARD:
+    case FBR_CLIPBOARD:
         if (length >= 8 && clipboard_ &&
             (mode_ == ClipboardMode::ToFrame || mode_ == ClipboardMode::Both)) {
             clipboard_->set(std::string(reinterpret_cast<const char*>(payload) + 8, length - 8));
         }
         return true;
-    case FKR_SETTINGS:
+    case FBR_SETTINGS:
         apply_settings(std::string(reinterpret_cast<const char*>(payload), length));
         return true;
     default:
@@ -221,16 +221,16 @@ bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_
 
 int Session::run() {
     if (!handshake()) {
-        std::cerr << "fk-remote-agent: no valid handshake\n";
+        std::cerr << "framebridge-agent: no valid handshake\n";
         return 2;
     }
-    std::cerr << "fk-remote-agent: connected, keys go to " << keys_.name() << '\n';
+    std::cerr << "framebridge-agent: connected, keys go to " << keys_.name() << '\n';
     status(0, "keys: " + keys_.name() + "; clipboard: " +
                   (clipboard_ ? clipboard_->describe() : std::string("off")));
 
-    std::vector<unsigned char> payload(FKR_MAX_PAYLOAD);
-    fkr_decoder decoder{};
-    fkr_decoder_init(&decoder, payload.data());
+    std::vector<unsigned char> payload(FBR_MAX_PAYLOAD);
+    fbr_decoder decoder{};
+    fbr_decoder_init(&decoder, payload.data());
     std::vector<unsigned char> buffer(64 * 1024);
     auto last_received = Clock::now();
     auto last_sent = Clock::now();
@@ -263,7 +263,7 @@ int Session::run() {
             const auto got = ::read(in_, buffer.data(), buffer.size());
             if (got == 0) {
                 release_all();
-                std::cerr << "fk-remote-agent: peer closed\n";
+                std::cerr << "framebridge-agent: peer closed\n";
                 return 0;
             }
             if (got < 0 && errno != EINTR && errno != EAGAIN) {
@@ -279,16 +279,16 @@ int Session::run() {
                     std::uint8_t type = 0;
                     const std::uint8_t* frame = nullptr;
                     std::uint32_t length = 0;
-                    const auto result = fkr_decode(&decoder, buffer.data() + at,
+                    const auto result = fbr_decode(&decoder, buffer.data() + at,
                                                    static_cast<std::size_t>(got) - at, &used, &type,
                                                    &frame, &length);
                     at += used;
-                    if (result == FKR_ERROR) {
+                    if (result == FBR_ERROR) {
                         release_all();
                         status(2, "oversized frame");
                         return 1;
                     }
-                    if (result == FKR_FRAME) {
+                    if (result == FBR_FRAME) {
                         dispatch(type, frame, length);
                     }
                 }
@@ -297,7 +297,7 @@ int Session::run() {
         layout_.maintain();
         if (keyboard_) {
             if (const auto change = keyboard_->poll(seconds_since(started))) {
-                std::cerr << "fk-remote-agent: SteamVR keyboard " << (change->open ? "open" : "closed")
+                std::cerr << "framebridge-agent: SteamVR keyboard " << (change->open ? "open" : "closed")
                           << '\n';
                 if (!send_panel(*change)) {
                     release_all();
@@ -308,9 +308,9 @@ int Session::run() {
             if (const auto worn = keyboard_->take_worn_change()) {
                 // HEADSET: the PC lets its keyboard and mouse go when it
                 // comes off.
-                std::cerr << "fk-remote-agent: headset " << (*worn ? "on" : "off") << '\n';
+                std::cerr << "framebridge-agent: headset " << (*worn ? "on" : "off") << '\n';
                 const char payload = *worn ? 1 : 0;
-                if (!send(FKR_HEADSET, &payload, 1)) {
+                if (!send(FBR_HEADSET, &payload, 1)) {
                     release_all();
                     return 1;
                 }
@@ -322,9 +322,9 @@ int Session::run() {
             if (auto text = clipboard_->take_change();
                 text && (mode_ == ClipboardMode::ToPc || mode_ == ClipboardMode::Both)) {
                 std::string frame(8, '\0');
-                fkr_put_u64(reinterpret_cast<std::uint8_t*>(frame.data()), ++clipboard_seq_);
+                fbr_put_u64(reinterpret_cast<std::uint8_t*>(frame.data()), ++clipboard_seq_);
                 frame += *text;
-                if (!send(FKR_CLIPBOARD, frame.data(), static_cast<std::uint32_t>(frame.size()))) {
+                if (!send(FBR_CLIPBOARD, frame.data(), static_cast<std::uint32_t>(frame.size()))) {
                     release_all();
                     return 1;
                 }
@@ -339,22 +339,22 @@ int Session::run() {
                 }
             }
         }
-        if (!quiet && seconds_since(last_received) * 1000 > FKR_TIMEOUT_MS) {
+        if (!quiet && seconds_since(last_received) * 1000 > FBR_TIMEOUT_MS) {
             release_all(); // the PC went quiet: nothing may stay held
             quiet = true;
-            std::cerr << "fk-remote-agent: peer silent, keys released\n";
+            std::cerr << "framebridge-agent: peer silent, keys released\n";
         }
         // A PC that stays silent this long has already reconnected through
-        // a new session (it gives up after FKR_TIMEOUT_MS). This one is a
+        // a new session (it gives up after FBR_TIMEOUT_MS). This one is a
         // leftover of a dead connection that sshd has not noticed, so it
         // goes away instead of holding its devices until TCP times out.
         if (seconds_since(last_received) > abandoned_after_seconds) {
             release_all();
-            std::cerr << "fk-remote-agent: peer gone, exiting\n";
+            std::cerr << "framebridge-agent: peer gone, exiting\n";
             return 0;
         }
-        if (seconds_since(last_sent) * 1000 >= FKR_HEARTBEAT_MS) {
-            if (!send(FKR_HEARTBEAT, nullptr, 0)) {
+        if (seconds_since(last_sent) * 1000 >= FBR_HEARTBEAT_MS) {
+            if (!send(FBR_HEARTBEAT, nullptr, 0)) {
                 release_all();
                 return 1;
             }
@@ -363,4 +363,4 @@ int Session::run() {
     }
 }
 
-} // namespace fkremote
+} // namespace framebridge

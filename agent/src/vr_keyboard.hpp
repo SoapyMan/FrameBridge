@@ -4,7 +4,7 @@
 #include <optional>
 #include <string>
 
-namespace fkremote {
+namespace framebridge {
 
 // Whether a keyboard is open on the Frame, and for whom: SteamVR's own,
 // from its global KeyboardOpened/KeyboardClosed events, or Full Keyboard's
@@ -63,4 +63,4 @@ class VrKeyboard {
     double next_worn_check_{};
 };
 
-} // namespace fkremote
+} // namespace framebridge

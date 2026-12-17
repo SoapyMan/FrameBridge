@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace fkremote {
+namespace framebridge {
 
 // The Frame's clipboard as one thing: setting it writes every place a
 // Frame application can paste from, and a copy in any of them is reported
@@ -29,4 +29,4 @@ class Clipboard {
     virtual std::string describe() const = 0;
 };
 
-} // namespace fkremote
+} // namespace framebridge

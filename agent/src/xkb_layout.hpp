@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace fkremote {
+namespace framebridge {
 
 // The keyboard layout of the Frame's X servers (Gamescope's Xwayland :0 for
 // Steam and :1 for apps), which turns uinput's key codes into characters:
@@ -33,4 +33,4 @@ class XkbLayout {
     std::map<std::string, std::string> original_; // display -> layout before us
 };
 
-} // namespace fkremote
+} // namespace framebridge

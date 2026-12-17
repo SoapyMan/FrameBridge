@@ -1,4 +1,4 @@
-namespace FkRemote;
+namespace FrameBridge;
 
 // Physical key → Linux evdev code, from the PS/2 set-1 scan code Windows
 // reports in a low-level hook plus its E0 ("extended") flag. Windows' active

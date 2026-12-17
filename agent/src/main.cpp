@@ -1,4 +1,4 @@
-// fk-remote-agent: receives physical keys and clipboard text from a PC over
+// framebridge-agent: receives physical keys and clipboard text from a PC over
 // its standard input and output (normally an ssh session started by the PC
 // helper) and gives the keys to a virtual keyboard on the Frame. Writes only
 // protocol frames to stdout; everything else goes to stderr, and neither ever
@@ -27,10 +27,10 @@
 namespace {
 
 void usage() {
-    std::cerr << "usage: fk-remote-agent [--stdio] [--keys uinput|none] [--mouse uinput|none] [--no-clipboard] [--no-vr-keyboard]\n"
-                 "       fk-remote-agent --watch-vr-keyboard [seconds]\n"
-                 "       fk-remote-agent --self-test\n"
-                 "       fk-remote-agent --version\n";
+    std::cerr << "usage: framebridge-agent [--stdio] [--keys uinput|none] [--mouse uinput|none] [--no-clipboard] [--no-vr-keyboard]\n"
+                 "       framebridge-agent --watch-vr-keyboard [seconds]\n"
+                 "       framebridge-agent --self-test\n"
+                 "       framebridge-agent --version\n";
 }
 
 // Grabs a virtual device's own event node exclusively, so no application
@@ -78,7 +78,7 @@ bool grabbed_check(const char* what, Device& device, Act act, Seen seen) {
 }
 
 int self_test() {
-    fkremote::UInputSink keyboard;
+    framebridge::UInputSink keyboard;
     bool down = false, up = false;
     const bool keys = grabbed_check(
         "keyboard", keyboard,
@@ -92,7 +92,7 @@ int self_test() {
             }
             return down && up;
         });
-    fkremote::UInputMouse mouse;
+    framebridge::UInputMouse mouse;
     bool moved = false, clicked = false, released = false, scrolled = false;
     const bool pointer = grabbed_check(
         "mouse", mouse,
@@ -115,7 +115,7 @@ int self_test() {
 // Prints when SteamVR's keyboard opens and closes, and for which overlay,
 // for a while: a check that this SteamVR sends the global events at all.
 int watch_vr_keyboard(double seconds) {
-    fkremote::VrKeyboard keyboard;
+    framebridge::VrKeyboard keyboard;
     int activity = -1;
     const auto start = std::chrono::steady_clock::now();
     for (;;) {
@@ -167,7 +167,7 @@ int main(int argc, char** argv) {
                 return 1;
             }
         } else if (argument == "--version") {
-            std::cout << "fk-remote-agent " << fkremote::agent_version << '\n';
+            std::cout << "framebridge-agent " << framebridge::agent_version << '\n';
             return 0;
         } else {
             usage();
@@ -175,37 +175,37 @@ int main(int argc, char** argv) {
         }
     }
     try {
-        std::unique_ptr<fkremote::KeySink> sink;
+        std::unique_ptr<framebridge::KeySink> sink;
         if (keys == "uinput") {
-            sink = std::make_unique<fkremote::UInputSink>();
+            sink = std::make_unique<framebridge::UInputSink>();
         } else if (keys == "none") {
-            sink = std::make_unique<fkremote::NullSink>();
+            sink = std::make_unique<framebridge::NullSink>();
         } else {
             usage();
             return 64;
         }
-        fkremote::Session::MouseFactory pointer;
+        framebridge::Session::MouseFactory pointer;
         if (mouse == "uinput") {
-            pointer = [] { return std::make_unique<fkremote::UInputMouse>(); };
+            pointer = [] { return std::make_unique<framebridge::UInputMouse>(); };
         } else if (mouse == "none") {
-            pointer = [] { return std::make_unique<fkremote::NullMouse>(); };
+            pointer = [] { return std::make_unique<framebridge::NullMouse>(); };
         } else {
             usage();
             return 64;
         }
-        std::unique_ptr<fkremote::Clipboard> board;
+        std::unique_ptr<framebridge::Clipboard> board;
         if (clipboard) {
-            board = std::make_unique<fkremote::X11Clipboard>();
+            board = std::make_unique<framebridge::X11Clipboard>();
         }
-        std::unique_ptr<fkremote::VrKeyboard> watch;
+        std::unique_ptr<framebridge::VrKeyboard> watch;
         if (vr_keyboard) {
-            watch = std::make_unique<fkremote::VrKeyboard>();
+            watch = std::make_unique<framebridge::VrKeyboard>();
         }
-        fkremote::Session session(STDIN_FILENO, STDOUT_FILENO, *sink, board.get(), std::move(pointer),
+        framebridge::Session session(STDIN_FILENO, STDOUT_FILENO, *sink, board.get(), std::move(pointer),
                                   watch.get());
         return session.run();
     } catch (const std::exception& error) {
-        std::cerr << "fk-remote-agent: " << error.what() << '\n';
+        std::cerr << "framebridge-agent: " << error.what() << '\n';
         return 1;
     }
 }

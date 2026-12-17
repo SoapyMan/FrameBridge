@@ -11,7 +11,7 @@
 #include <xcb/xfixes.h>
 #include <utility>
 
-namespace fkremote {
+namespace framebridge {
 
 struct X11Clipboard::Display {
     std::string name;
@@ -134,11 +134,11 @@ void X11Clipboard::connect(const std::string& name) {
     display->text = intern(connection, "TEXT");
     display->string = XCB_ATOM_STRING;
     display->incr = intern(connection, "INCR");
-    display->property = intern(connection, "FK_REMOTE_SELECTION");
+    display->property = intern(connection, "FRAMEBRIDGE_SELECTION");
     xcb_xfixes_select_selection_input(connection, display->window, display->clipboard,
                                       XCB_XFIXES_SELECTION_EVENT_MASK_SET_SELECTION_OWNER);
     xcb_flush(connection);
-    std::cerr << "fk-remote-agent: watching the clipboard of X display " << name << '\n';
+    std::cerr << "framebridge-agent: watching the clipboard of X display " << name << '\n';
     displays_.push_back(std::move(display));
 }
 
@@ -257,4 +257,4 @@ std::string X11Clipboard::describe() const {
     return result.empty() ? "no X display" : "X " + result;
 }
 
-} // namespace fkremote
+} // namespace framebridge

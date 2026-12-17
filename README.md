@@ -1,27 +1,27 @@
-# FK Remote: клавиатура и буфер обмена ПК для Steam Frame
+# FrameBridge: клавиатура, мышь и буфер обмена ПК для Steam Frame
 
 Печать на Frame с физической клавиатуры ПК, управление мышью ПК и синхронизация буфера обмена между ПК и Frame. Всё ходит через ваш SSH-ключ: на Frame не открывается ни одного порта, пароли нигде не хранятся.
 
 Клавиши попадают во Frame через виртуальную клавиатуру (uinput), и работают все сочетания вроде Ctrl+A. Язык берётся из раскладки Windows: на время захвата агент ставит ту же раскладку на X-серверы Frame, а Alt+Shift переключает языки, установленные в Windows. Когда шлем снимают, клавиатура и мышь возвращаются на ПК. Когда на Frame открывается клавиатура (стоковая клавиатура SteamVR или панель Full Keyboard), хелпер сам захватывает клавиатуру ПК, а когда она закрывается — отпускает. Full Keyboard для этого не меняется: агент следит за ним через публичный API OpenVR. Исследование и первоначальный дизайн — в [docs/research.ru.md](docs/research.ru.md).
 
-Печать через движок языков Full Keyboard пробовали и отказались: каждое нажатие ждало доставки предыдущего, ввод отставал, а сочетания клавиш не работали. Канал ввода текста Gamescope тоже не подходит: метод ввода может быть только один, и его держит Full Keyboard.
+Проект вырос из FK Remote, дополнения к форку [Full Keyboard for Steam Frame](https://github.com/SoapyMan/steam-frame-full-keyboard), и унаследовал его историю коммитов. От Full Keyboard он не зависит. Печать через движок языков Full Keyboard пробовали и отказались: каждое нажатие ждало доставки предыдущего, ввод отставал, а сочетания клавиш не работали. Канал ввода текста Gamescope тоже не подходит: метод ввода может быть только один, и его держит Full Keyboard.
 
 ## Из чего состоит
 
 ```
-remote/
   protocol/   протокол на C11 без зависимостей: можно встроить в любую клавиатуру
-  agent/      fk-remote-agent для Frame: клавиатура и мышь через uinput, буфер обмена X11,
+  agent/      framebridge-agent для Frame: клавиатура и мышь через uinput, буфер обмена X11,
               раскладка X (setxkbmap), клавиатура и шлем через OpenVR, сессия через stdio
-  pc/         FK Remote для Windows: значок в трее, перехват клавиатуры и мыши, буфер обмена, ssh
+  pc/         FrameBridge для Windows: значок в трее, перехват клавиатуры и мыши, буфер обмена, ssh
   tools/      agent_probe.py: проверка агента с ПК, ничего не печатает
   docs/       protocol.md (формат обмена), research.ru.md (исследование и дизайн)
+  third_party/openvr/  заголовок OpenVR 2.15.6 и его лицензия (BSD); библиотеку даёт SteamVR
 ```
 
 Как всё связано:
 
 ```
-FkRemote.exe (трей) ──ssh -T steamos@frame ~/.local/bin/fk-remote-agent──► fk-remote-agent
+FrameBridge.exe (трей) ──ssh -T steamos@frame ~/.local/bin/framebridge-agent──► framebridge-agent
      клавиши (evdev), буфер обмена,    ⇄  буфер обмена, статус,        ├─ /dev/uinput → Gamescope / KWin
      раскладка                          клавиатура Frame открыта,   ├─ CLIPBOARD на X :0 и :1
                                         шлем снят/надет             ├─ setxkbmap на X :0 и :1
@@ -32,7 +32,7 @@ FkRemote.exe (трей) ──ssh -T steamos@frame ~/.local/bin/fk-remote-agent�
 
 Модульность:
 - Мышь в агенте спрятана за интерфейсом `MouseSink` (`agent/src/mouse_sink.hpp`), а протокол передаёт относительное движение. Поэтому позже можно добавить приёмник, который двигает курсор в VR-оболочке (например, во FrameTop), а не системный указатель.
-- Агент получает клавиши через интерфейс `KeySink` (`agent/src/key_sink.hpp`). Другая клавиатура может принимать тот же протокол напрямую: достаточно взять `protocol/fkremote_protocol.{h,c}`.
+- Агент получает клавиши через интерфейс `KeySink` (`agent/src/key_sink.hpp`). Другая клавиатура может принимать тот же протокол напрямую: достаточно взять `protocol/framebridge_protocol.{h,c}`.
 - За открытием клавиатуры следит `VrKeyboard` (`agent/src/vr_keyboard.{hpp,cpp}`). Он подгружает `libopenvr_api.so` из SteamVR во время работы, поэтому агент работает и без SteamVR, а SteamVR не запускает.
 - Буфер обмена спрятан за интерфейсом `Clipboard` (`agent/src/clipboard.hpp`). Сейчас есть реализация для X11 (Gamescope); для рабочего стола Desktop-режима можно добавить Wayland-версию.
 
@@ -43,30 +43,30 @@ FkRemote.exe (трей) ──ssh -T steamos@frame ~/.local/bin/fk-remote-agent�
 Нужны вход на Frame по SSH-ключу (без пароля) и PowerShell на ПК:
 
 ```powershell
-.\remote\agent\deploy.ps1 -Frame steamos@192.168.1.195 -SelfTest
+.\agent\deploy.ps1 -Frame steamos@192.168.1.195 -SelfTest
 ```
 
-Скрипт копирует исходники агента во временную папку на Frame, собирает их там (компилятор и библиотеки в SteamOS на Frame уже есть), запускает тесты и устанавливает `~/.local/bin/fk-remote-agent`. Затем временная папка удаляется. С `-SelfTest` агент дополнительно создаёт виртуальную клавиатуру, эксклюзивно её захватывает и проверяет, что нажатие доходит. В приложения при этом ничего не печатается.
+Скрипт копирует исходники агента во временную папку на Frame, собирает их там (компилятор и библиотеки в SteamOS на Frame уже есть), запускает тесты и устанавливает `~/.local/bin/framebridge-agent`. Затем временная папка удаляется. С `-SelfTest` агент дополнительно создаёт виртуальную клавиатуру, эксклюзивно её захватывает и проверяет, что нажатие доходит. В приложения при этом ничего не печатается.
 
 Агент не устанавливается как служба и не запускается сам. Его запускает хелпер с ПК на время SSH-сессии.
 
 ### 2. Хелпер на ПК
 
 ```powershell
-dotnet build .\remote\pc\FkRemote -c Release
-.\remote\pc\FkRemote\bin\Release\net8.0-windows\FkRemote.exe
+dotnet build .\pc\FrameBridge -c Release
+.\pc\FrameBridge\bin\Release\net8.0-windows\FrameBridge.exe
 ```
 
 Нужен .NET 8 Desktop Runtime. Хелпер живёт в трее и сам переподключается, если Frame спит или недоступен. Автозапуск при входе в Windows включается в меню («Запускать вместе с Windows», ключ `HKCU\...\Run`).
 
-Настройки лежат в `%APPDATA%\FkRemote\settings.json` (пункт меню «Открыть настройки…»):
+Настройки лежат в `%APPDATA%\FrameBridge\settings.json` (пункт меню «Открыть настройки…»):
 
 | Ключ | По умолчанию | Что это |
 |---|---|---|
 | `Host`, `User`, `Port` | `192.168.1.195`, `steamos`, `22` | адрес Frame |
 | `IdentityFile` | пусто | путь к ключу; пусто — ключи OpenSSH и `~/.ssh/config` |
 | `SshPath` | `C:\Windows\System32\OpenSSH\ssh.exe` | какой ssh запускать |
-| `AgentCommand` | `~/.local/bin/fk-remote-agent` | команда на Frame |
+| `AgentCommand` | `~/.local/bin/framebridge-agent` | команда на Frame |
 | `Clipboard` | `Off` | `Off` / `ToFrame` / `ToPc` / `Both` (это же есть в меню) |
 | `CaptureHotkey` | `Ctrl+Alt+F12` | включает и выключает захват клавиатуры |
 | `CaptureMouse` | `true` | захватывать вместе с клавиатурой и мышь (это же есть в меню) |
@@ -80,7 +80,7 @@ dotnet build .\remote\pc\FkRemote -c Release
 
 После правки файла перезапустите хелпер.
 
-Журнал подключений: `%LOCALAPPDATA%\FkRemote\fk-remote.log`. В нём нет ни нажатых клавиш, ни содержимого буфера.
+Журнал подключений: `%LOCALAPPDATA%\FrameBridge\framebridge.log`. В нём нет ни нажатых клавиш, ни содержимого буфера.
 
 ## Использование
 
@@ -107,7 +107,7 @@ dotnet build .\remote\pc\FkRemote -c Release
 
 **Снятый шлем.** Агент следит за активностью шлема в SteamVR: шлем снят, как только SteamVR перестаёт видеть на нём пользователя (уровень активности `Idle`, на Frame сразу после снятия). Тогда хелпер отпускает клавиатуру и мышь и показывает «Шлем снят». Пока шлем снят, клавиатура, открывшаяся на Frame, захват не включает; хоткей по-прежнему работает.
 
-- Проверить, что события доходят, можно без хелпера: `ssh steamos@192.168.1.195 '~/.local/bin/fk-remote-agent --watch-vr-keyboard 60'` печатает открытия и закрытия клавиатуры и смену активности шлема в течение минуты.
+- Проверить, что события доходят, можно без хелпера: `ssh steamos@192.168.1.195 '~/.local/bin/framebridge-agent --watch-vr-keyboard 60'` печатает открытия и закрытия клавиатуры и смену активности шлема в течение минуты.
 
 **Буфер обмена** (меню «Буфер обмена»):
 - *ПК → Frame*: при копировании на ПК текст сразу становится буфером обмена Frame, причём и в Steam (`:0`), и в приложениях (`:1`).
@@ -120,15 +120,23 @@ dotnet build .\remote\pc\FkRemote -c Release
 ## Проверка без печати
 
 ```powershell
-python .\remote\tools\agent_probe.py steamos@192.168.1.195
+python .\tools\agent_probe.py steamos@192.168.1.195
 ```
 
 Скрипт запускает два агента с `--keys none` (клавиши никуда не уходят), отправляет нажатия и проверяет буфер обмена по кругу. При этом **один раз перезаписывается буфер обмена Frame**.
 
-## Удаление
+### Переход с FK Remote
+
+При первом запуске FrameBridge переносит настройки из `%APPDATA%\FkRemote\settings.json` (команду старого агента `fk-remote-agent` заменяет на новую) и запись автозапуска. Старые папки не трогает. Агент на Frame поставьте заново через `deploy.ps1`, а старый удалите:
 
 ```powershell
 ssh steamos@192.168.1.195 rm ~/.local/bin/fk-remote-agent
 ```
 
-На ПК: выключите автозапуск в меню, выйдите из хелпера и удалите `%APPDATA%\FkRemote` и `%LOCALAPPDATA%\FkRemote`.
+## Удаление
+
+```powershell
+ssh steamos@192.168.1.195 rm ~/.local/bin/framebridge-agent
+```
+
+На ПК: выключите автозапуск в меню, выйдите из хелпера и удалите `%APPDATA%\FrameBridge` и `%LOCALAPPDATA%\FrameBridge`.

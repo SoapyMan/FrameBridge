@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace FkRemote;
+namespace FrameBridge;
 
 // The PC's side of clipboard sync, on the UI thread. Copies made on the PC go
 // to the Frame unless a password manager marked them private; text from the

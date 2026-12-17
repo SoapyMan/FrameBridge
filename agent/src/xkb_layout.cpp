@@ -10,7 +10,7 @@
 
 extern char** environ;
 
-namespace fkremote {
+namespace framebridge {
 namespace {
 
 // setxkbmap -query on `display`: its "layout:" line, or "" when unreadable.
@@ -100,7 +100,7 @@ bool XkbLayout::set(const std::string& layout) {
         run_setxkbmap(display, layout);
     }
     current_ = layout;
-    std::cerr << "fk-remote-agent: layout " << layout << '\n';
+    std::cerr << "framebridge-agent: layout " << layout << '\n';
     return true;
 }
 
@@ -120,11 +120,11 @@ void XkbLayout::restore() {
         }
     }
     if (!original_.empty()) {
-        std::cerr << "fk-remote-agent: layout restored\n";
+        std::cerr << "framebridge-agent: layout restored\n";
     }
     original_.clear();
     current_.clear();
     maintain();
 }
 
-} // namespace fkremote
+} // namespace framebridge

@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-namespace FkRemote;
+namespace FrameBridge;
 
 // A low-level mouse hook on a thread of its own, so a busy UI thread can
 // never make Windows time the hook out. While capture is on, the PC's

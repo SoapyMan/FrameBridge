@@ -1,4 +1,4 @@
-namespace FkRemote;
+namespace FrameBridge;
 
 static class Program
 {
@@ -17,7 +17,7 @@ static class Program
             image.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
             return;
         }
-        using var single = new Mutex(true, @"Local\FkRemote.SingleInstance", out var first);
+        using var single = new Mutex(true, @"Local\FrameBridge.SingleInstance", out var first);
         if (!first)
         {
             return; // already running in the tray
@@ -25,8 +25,9 @@ static class Program
         ApplicationConfiguration.Initialize();
         // Events from the link and the hook are posted to this thread.
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-        Log.Write("FK Remote started");
+        Log.Write("FrameBridge started");
+        Autostart.MigrateFromFkRemote();
         Application.Run(new TrayApp());
-        Log.Write("FK Remote stopped");
+        Log.Write("FrameBridge stopped");
     }
 }

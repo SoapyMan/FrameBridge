@@ -1,7 +1,7 @@
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 
-namespace FkRemote;
+namespace FrameBridge;
 
 enum IndicatorMode { Overlay, Notification, Off }
 enum IndicatorPosition { TopCenter, BottomCenter, TopRight, BottomRight }

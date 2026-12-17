@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using Microsoft.Win32;
 
-namespace FkRemote;
+namespace FrameBridge;
 
 // The tray icon and its menu: the whole user interface. Grey: no Frame;
 // blue: connected; orange: capturing (keys go to the Frame).
@@ -301,7 +301,7 @@ sealed class TrayApp : ApplicationContext
             indicator_.ShowMessage("Клавиатура снова на ПК", "Печатать во Frame: " + hotkey, 1500);
             break;
         case IndicatorMode.Notification:
-            tray_.ShowBalloonTip(capturing ? 3000 : 1500, "FK Remote",
+            tray_.ShowBalloonTip(capturing ? 3000 : 1500, "FrameBridge",
                 capturing ? (mouse_.Capturing ? "Клавиатура и мышь управляют Frame. Вернуть ПК: "
                                                     : "Клавиатура печатает во Frame. Вернуть ПК: ") + hotkey
                 : lost ? "Связь с Frame потеряна, клавиатура снова на ПК"
@@ -353,7 +353,7 @@ sealed class TrayApp : ApplicationContext
     {
         if (on && link_.State != LinkState.Connected)
         {
-            tray_.ShowBalloonTip(2000, "FK Remote", "Нет связи с Frame — захват не включён.", ToolTipIcon.Warning);
+            tray_.ShowBalloonTip(2000, "FrameBridge", "Нет связи с Frame — захват не включён.", ToolTipIcon.Warning);
             return;
         }
         if (on == capture_.Capturing)
@@ -451,7 +451,7 @@ sealed class TrayApp : ApplicationContext
             item.Enabled = settings_.SyncLayout;
         }
         autostartItem_.Checked = Autostart.Enabled;
-        var tip = capture_.Capturing ? "FK Remote: клавиатура печатает во Frame" : "FK Remote: " + state;
+        var tip = capture_.Capturing ? "FrameBridge: клавиатура печатает во Frame" : "FrameBridge: " + state;
         tray_.Text = tip.Length > 63 ? tip[..63] : tip;
     }
 
@@ -502,7 +502,7 @@ sealed class TrayApp : ApplicationContext
 static class Autostart
 {
     const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    const string Name = "FkRemote";
+    const string Name = "FrameBridge";
 
     public static bool Enabled
     {
@@ -511,6 +511,20 @@ static class Autostart
             using var key = Registry.CurrentUser.OpenSubKey(Key);
             return key?.GetValue(Name) is string;
         }
+    }
+
+    // FK Remote's entry starts an executable that no longer exists here:
+    // it becomes FrameBridge's own.
+    public static void MigrateFromFkRemote()
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(Key);
+        if (key.GetValue("FkRemote") is not string)
+        {
+            return;
+        }
+        key.DeleteValue("FkRemote", false);
+        key.SetValue(Name, "\"" + Environment.ProcessPath + "\"");
+        Log.Write("autostart carried over from FK Remote");
     }
 
     public static void Set(bool on)

@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-namespace FkRemote;
+namespace FrameBridge;
 
 // A low-level keyboard hook that, while capture is on, takes every physical
 // key away from Windows and hands it to the Frame as an evdev code.

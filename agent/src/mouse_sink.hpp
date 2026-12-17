@@ -4,7 +4,7 @@
 #include <set>
 #include <string>
 
-namespace fkremote {
+namespace framebridge {
 
 // Where remote mouse input goes. Motion is relative, in the PC's pixels;
 // wheel steps are in 1/120 of a notch; buttons are evdev codes (BTN_LEFT
@@ -44,4 +44,4 @@ class NullMouse : public MouseSink {
     std::size_t events_{};
 };
 
-} // namespace fkremote
+} // namespace framebridge

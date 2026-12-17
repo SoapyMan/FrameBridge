@@ -11,7 +11,7 @@
 
 #include <string>
 
-namespace fkremote {
+namespace framebridge {
 
 enum class ClipboardMode { Off, ToFrame, ToPc, Both };
 
@@ -54,4 +54,4 @@ class Session {
     XkbLayout layout_;
 };
 
-} // namespace fkremote
+} // namespace framebridge

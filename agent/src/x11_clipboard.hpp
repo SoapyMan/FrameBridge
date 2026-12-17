@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace fkremote {
+namespace framebridge {
 
 // CLIPBOARD on every X display Gamescope runs: :0 for Steam, :1 for the
 // applications it starts. Gamescope copies neither to the other, so set()
@@ -42,4 +42,4 @@ class X11Clipboard : public Clipboard {
     std::optional<std::string> last_;    // last text seen either way, to drop echoes
 };
 
-} // namespace fkremote
+} // namespace framebridge

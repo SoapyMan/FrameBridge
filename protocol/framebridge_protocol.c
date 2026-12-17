@@ -1,30 +1,30 @@
-#include "fkremote_protocol.h"
+#include "framebridge_protocol.h"
 
 #include <string.h>
 
-void fkr_put_u16(uint8_t* out, uint16_t value) {
+void fbr_put_u16(uint8_t* out, uint16_t value) {
     out[0] = (uint8_t)value;
     out[1] = (uint8_t)(value >> 8);
 }
-void fkr_put_u32(uint8_t* out, uint32_t value) {
+void fbr_put_u32(uint8_t* out, uint32_t value) {
     for (int i = 0; i < 4; ++i) {
         out[i] = (uint8_t)(value >> (8 * i));
     }
 }
-void fkr_put_u64(uint8_t* out, uint64_t value) {
+void fbr_put_u64(uint8_t* out, uint64_t value) {
     for (int i = 0; i < 8; ++i) {
         out[i] = (uint8_t)(value >> (8 * i));
     }
 }
-uint16_t fkr_get_u16(const uint8_t* in) { return (uint16_t)(in[0] | (in[1] << 8)); }
-uint32_t fkr_get_u32(const uint8_t* in) {
+uint16_t fbr_get_u16(const uint8_t* in) { return (uint16_t)(in[0] | (in[1] << 8)); }
+uint32_t fbr_get_u32(const uint8_t* in) {
     uint32_t value = 0;
     for (int i = 3; i >= 0; --i) {
         value = (value << 8) | in[i];
     }
     return value;
 }
-uint64_t fkr_get_u64(const uint8_t* in) {
+uint64_t fbr_get_u64(const uint8_t* in) {
     uint64_t value = 0;
     for (int i = 7; i >= 0; --i) {
         value = (value << 8) | in[i];
@@ -32,68 +32,68 @@ uint64_t fkr_get_u64(const uint8_t* in) {
     return value;
 }
 
-void fkr_header(uint8_t out[FKR_HEADER_SIZE], uint8_t type, uint32_t length) {
+void fbr_header(uint8_t out[FBR_HEADER_SIZE], uint8_t type, uint32_t length) {
     out[0] = type;
-    fkr_put_u32(out + 1, length);
+    fbr_put_u32(out + 1, length);
 }
 
-size_t fkr_key_frame(uint8_t out[8], uint16_t code, uint8_t value) {
-    fkr_header(out, FKR_KEY, 3);
-    fkr_put_u16(out + 5, code);
+size_t fbr_key_frame(uint8_t out[8], uint16_t code, uint8_t value) {
+    fbr_header(out, FBR_KEY, 3);
+    fbr_put_u16(out + 5, code);
     out[7] = value;
     return 8;
 }
 
-size_t fkr_mouse_move_frame(uint8_t out[9], int16_t dx, int16_t dy) {
-    fkr_header(out, FKR_MOUSE_MOVE, 4);
-    fkr_put_u16(out + 5, (uint16_t)dx);
-    fkr_put_u16(out + 7, (uint16_t)dy);
+size_t fbr_mouse_move_frame(uint8_t out[9], int16_t dx, int16_t dy) {
+    fbr_header(out, FBR_MOUSE_MOVE, 4);
+    fbr_put_u16(out + 5, (uint16_t)dx);
+    fbr_put_u16(out + 7, (uint16_t)dy);
     return 9;
 }
 
-size_t fkr_mouse_wheel_frame(uint8_t out[9], int16_t vertical, int16_t horizontal) {
-    fkr_header(out, FKR_MOUSE_WHEEL, 4);
-    fkr_put_u16(out + 5, (uint16_t)vertical);
-    fkr_put_u16(out + 7, (uint16_t)horizontal);
+size_t fbr_mouse_wheel_frame(uint8_t out[9], int16_t vertical, int16_t horizontal) {
+    fbr_header(out, FBR_MOUSE_WHEEL, 4);
+    fbr_put_u16(out + 5, (uint16_t)vertical);
+    fbr_put_u16(out + 7, (uint16_t)horizontal);
     return 9;
 }
 
-size_t fkr_mouse_button_frame(uint8_t out[8], uint16_t button, uint8_t value) {
-    fkr_header(out, FKR_MOUSE_BUTTON, 3);
-    fkr_put_u16(out + 5, button);
+size_t fbr_mouse_button_frame(uint8_t out[8], uint16_t button, uint8_t value) {
+    fbr_header(out, FBR_MOUSE_BUTTON, 3);
+    fbr_put_u16(out + 5, button);
     out[7] = value;
     return 8;
 }
 
-void fkr_decoder_init(struct fkr_decoder* decoder, uint8_t* payload_buffer) {
+void fbr_decoder_init(struct fbr_decoder* decoder, uint8_t* payload_buffer) {
     memset(decoder, 0, sizeof *decoder);
     decoder->payload = payload_buffer;
 }
 
-enum fkr_result fkr_decode(struct fkr_decoder* decoder, const uint8_t* data, size_t size,
+enum fbr_result fbr_decode(struct fbr_decoder* decoder, const uint8_t* data, size_t size,
                            size_t* used, uint8_t* type, const uint8_t** payload,
                            uint32_t* length) {
     size_t at = 0;
     *used = 0;
     if (decoder->failed) {
-        return FKR_ERROR;
+        return FBR_ERROR;
     }
-    if (decoder->header_have < FKR_HEADER_SIZE) {
-        const size_t want = FKR_HEADER_SIZE - decoder->header_have;
+    if (decoder->header_have < FBR_HEADER_SIZE) {
+        const size_t want = FBR_HEADER_SIZE - decoder->header_have;
         const size_t take = size < want ? size : want;
         memcpy(decoder->header + decoder->header_have, data, take);
         decoder->header_have += take;
         at += take;
-        if (decoder->header_have < FKR_HEADER_SIZE) {
+        if (decoder->header_have < FBR_HEADER_SIZE) {
             *used = at;
-            return FKR_NEED_MORE;
+            return FBR_NEED_MORE;
         }
-        decoder->length = fkr_get_u32(decoder->header + 1);
+        decoder->length = fbr_get_u32(decoder->header + 1);
         decoder->payload_have = 0;
-        if (decoder->length > FKR_MAX_PAYLOAD) {
+        if (decoder->length > FBR_MAX_PAYLOAD) {
             decoder->failed = 1;
             *used = at;
-            return FKR_ERROR;
+            return FBR_ERROR;
         }
     }
     const uint32_t want = decoder->length - decoder->payload_have;
@@ -104,11 +104,11 @@ enum fkr_result fkr_decode(struct fkr_decoder* decoder, const uint8_t* data, siz
     at += take;
     *used = at;
     if (decoder->payload_have < decoder->length) {
-        return FKR_NEED_MORE;
+        return FBR_NEED_MORE;
     }
     *type = decoder->header[0];
     *payload = decoder->payload;
     *length = decoder->length;
     decoder->header_have = 0; /* the next call starts a new frame */
-    return FKR_FRAME;
+    return FBR_FRAME;
 }

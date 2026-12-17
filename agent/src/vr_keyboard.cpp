@@ -7,7 +7,7 @@
 #include <dlfcn.h>
 #include <iostream>
 
-namespace fkremote {
+namespace framebridge {
 namespace {
 
 using InitFn = decltype(&vr::VR_InitInternal2);
@@ -45,9 +45,9 @@ bool VrKeyboard::load() {
     if (load_failed_) {
         return false;
     }
-    // The Frame's SteamVR ships its client library here; FKREMOTE_OPENVR
+    // The Frame's SteamVR ships its client library here; FRAMEBRIDGE_OPENVR
     // names another (a desktop SteamVR, say).
-    const char* candidates[] = {std::getenv("FKREMOTE_OPENVR"),
+    const char* candidates[] = {std::getenv("FRAMEBRIDGE_OPENVR"),
                                 "/opt/steamvr/bin/linuxarm64/libopenvr_api.so",
                                 "/opt/steamvr/bin/linux64/libopenvr_api.so"};
     for (const char* path : candidates) {
@@ -70,7 +70,7 @@ bool VrKeyboard::load() {
         library_ = nullptr;
     }
     load_failed_ = true;
-    std::cerr << "fk-remote-agent: no OpenVR library, SteamVR's keyboard is not watched\n";
+    std::cerr << "framebridge-agent: no OpenVR library, SteamVR's keyboard is not watched\n";
     return false;
 }
 
@@ -97,7 +97,7 @@ void VrKeyboard::connect(double now) {
         overlay_ = nullptr;
     }
     connected_ = true;
-    std::cerr << "fk-remote-agent: watching SteamVR's keyboard\n";
+    std::cerr << "framebridge-agent: watching SteamVR's keyboard\n";
 }
 
 void VrKeyboard::disconnect() {
@@ -218,4 +218,4 @@ std::optional<VrKeyboard::State> VrKeyboard::poll(double now) {
     return state_;
 }
 
-} // namespace fkremote
+} // namespace framebridge

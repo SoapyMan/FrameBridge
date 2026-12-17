@@ -1,15 +1,15 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace FkRemote;
+namespace FrameBridge;
 
 enum ClipboardMode { Off, ToFrame, ToPc, Both }
-// When the Full Keyboard fork's panel opens on the Frame: take the PC's
+// When a keyboard opens on the Frame: take the PC's
 // keyboard (not its mouse), never, or not over a stream, where the PC's own
 // keys already reach the streamed computer.
 enum AutoCaptureMode { Off, ExceptStream, Always }
 
-// %APPDATA%\FkRemote\settings.json. Holds no secrets: ssh authenticates with
+// %APPDATA%\FrameBridge\settings.json. Holds no secrets: ssh authenticates with
 // the user's own key, as configured for OpenSSH.
 sealed class Settings
 {
@@ -19,7 +19,7 @@ sealed class Settings
     // Empty: OpenSSH's default keys and ~/.ssh/config.
     public string IdentityFile { get; set; } = "";
     public string SshPath { get; set; } = DefaultSsh();
-    public string AgentCommand { get; set; } = "~/.local/bin/fk-remote-agent";
+    public string AgentCommand { get; set; } = "~/.local/bin/framebridge-agent";
     public ClipboardMode Clipboard { get; set; } = ClipboardMode.Off;
     // Turns capture on and off: while on, every physical key goes to the Frame.
     public string CaptureHotkey { get; set; } = "Ctrl+Alt+F12";
@@ -45,7 +45,7 @@ sealed class Settings
 
     [JsonIgnore]
     public static string Folder => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FkRemote");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FrameBridge");
     [JsonIgnore]
     public static string FilePath => Path.Combine(Folder, "settings.json");
 
@@ -62,8 +62,31 @@ sealed class Settings
         return File.Exists(system) ? system : "ssh";
     }
 
+    // FrameBridge was FK Remote: its settings carry over once, the old
+    // agent's name replaced by the new one. The old folder stays.
+    static void MigrateFromFkRemote()
+    {
+        var old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                               "FkRemote", "settings.json");
+        if (File.Exists(FilePath) || !File.Exists(old))
+        {
+            return;
+        }
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            File.WriteAllText(FilePath, File.ReadAllText(old).Replace("fk-remote-agent", "framebridge-agent"));
+            Log.Write("settings carried over from FK Remote");
+        }
+        catch (Exception error)
+        {
+            Log.Write("FK Remote settings not carried over: " + error.Message);
+        }
+    }
+
     public static Settings Load()
     {
+        MigrateFromFkRemote();
         try
         {
             if (File.Exists(FilePath))
@@ -98,14 +121,14 @@ sealed class Settings
     };
 }
 
-// %LOCALAPPDATA%\FkRemote\fk-remote.log: connection events only, never keys
+// %LOCALAPPDATA%\FrameBridge\framebridge.log: connection events only, never keys
 // or clipboard contents.
 static class Log
 {
     static readonly object Gate = new();
     static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FkRemote",
-        "fk-remote.log");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FrameBridge",
+        "framebridge.log");
 
     public static string Path_ => FilePath;
 

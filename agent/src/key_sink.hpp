@@ -4,7 +4,7 @@
 #include <set>
 #include <string>
 
-namespace fkremote {
+namespace framebridge {
 
 // Where remote keys go. Codes are Linux evdev key codes (KEY_*), never
 // Windows scan codes or a keyboard's logical key IDs. Every implementation
@@ -41,4 +41,4 @@ class NullSink : public KeySink {
     std::size_t events_{};
 };
 
-} // namespace fkremote
+} // namespace framebridge
