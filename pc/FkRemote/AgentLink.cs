@@ -24,6 +24,9 @@ sealed class AgentLink : IDisposable
     public event Action<string>? StatusReceived;
     public event Action<string>? ClipboardReceived;
     public event Action? Connected;
+    // The Frame keyboard's panel (Full Keyboard fork), or None when there is
+    // no such keyboard or it went away.
+    public event Action<PanelState>? PanelReceived;
 
     public LinkState State => state_;
     public string AgentInfo { get; private set; } = "";
@@ -217,6 +220,10 @@ sealed class AgentLink : IDisposable
             Log.Write("agent status: " + text);
             StatusReceived?.Invoke(text);
             break;
+        case Protocol.Panel when payload.Length >= 3:
+            PanelReceived?.Invoke(new PanelState(payload[0] != 0, (PanelTarget)payload[1], payload[2] != 0,
+                                                 Encoding.UTF8.GetString(payload, 3, payload.Length - 3)));
+            break;
         case Protocol.Clipboard when payload.Length >= 8:
             ClipboardReceived?.Invoke(Encoding.UTF8.GetString(payload, 8, payload.Length - 8));
             break;
@@ -272,4 +279,14 @@ sealed class AgentLink : IDisposable
             thread_.Join(2000);
         }
     }
+}
+
+enum PanelTarget : byte { None = 0, Local = 1, SteamField = 2, SteamStream = 3, Moonlight = 4 }
+
+// Whether SteamVR's keyboard is open on the Frame and what it opened for
+// (the agent's PANEL frame); Language stays empty for that keyboard.
+readonly record struct PanelState(bool Shown, PanelTarget Target, bool Typing, string Language)
+{
+    public static readonly PanelState None = new(false, PanelTarget.None, false, "");
+    public bool Stream => Target is PanelTarget.SteamStream or PanelTarget.Moonlight;
 }

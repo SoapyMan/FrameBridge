@@ -24,6 +24,11 @@ sealed class TrayApp : ApplicationContext
     readonly ToolStripMenuItem autostartItem_ = new("Запускать вместе с Windows");
     readonly Dictionary<ClipboardMode, ToolStripMenuItem> clipboardItems_ = new();
     readonly Dictionary<IndicatorMode, ToolStripMenuItem> indicatorItems_ = new();
+    readonly Dictionary<AutoCaptureMode, ToolStripMenuItem> autoItems_ = new();
+    PanelState panel_ = PanelState.None;
+    // Capture the panel turned on, which its closing turns off again. A
+    // capture the user started or ended by hand is theirs.
+    bool autoCaptured_;
     readonly CaptureIndicator indicator_ = new();
     ulong clipboardSeq_;
     string agentStatus_ = "";
@@ -46,6 +51,7 @@ sealed class TrayApp : ApplicationContext
         mouse_.Wheel += (v, h) => link_.Send(Protocol.PairFrame(Protocol.MouseWheel, v, h));
         mouse_.Button += (button, down) => link_.Send(Protocol.ButtonFrame(button, down));
         capture_.HotkeyPressed += () => SetCapture(!capture_.Capturing);
+        link_.PanelReceived += panel => ui_.Post(_ => OnPanel(panel), null);
         link_.StateChanged += state => ui_.Post(_ => OnLinkState(state), null);
         link_.StatusReceived += text => ui_.Post(_ => { agentStatus_ = text; UpdateUi(); }, null);
         link_.ClipboardReceived += text => ui_.Post(_ => clipboard_.FromFrame(text), null);
@@ -126,6 +132,21 @@ sealed class TrayApp : ApplicationContext
         }
         menu.Items.Add(indicator);
 
+        var auto = new ToolStripMenuItem("Захват при открытии клавиатуры Frame");
+        foreach (var (mode, label) in new[]
+                 {
+                     (AutoCaptureMode.ExceptStream, "Да, кроме стрима"),
+                     (AutoCaptureMode.Always, "Всегда"),
+                     (AutoCaptureMode.Off, "Нет, только хоткеем"),
+                 })
+        {
+            var item = new ToolStripMenuItem(label);
+            item.Click += (_, _) => { settings_.AutoCapture = mode; settings_.Save(); UpdateUi(); };
+            autoItems_[mode] = item;
+            auto.DropDownItems.Add(item);
+        }
+        menu.Items.Add(auto);
+
         autostartItem_.Click += (_, _) => Autostart.Set(!Autostart.Enabled);
         menu.Items.Add(autostartItem_);
         menu.Items.Add(new ToolStripSeparator());
@@ -155,6 +176,26 @@ sealed class TrayApp : ApplicationContext
         {
             new KeyValuePair<string, string>("clipboard", Settings.ModeName(mode)),
         }));
+        UpdateUi();
+    }
+
+
+    // The Frame keyboard opened or closed: take the PC's keyboard while it
+    // is open, unless the user said otherwise.
+    void OnPanel(PanelState panel)
+    {
+        var opened = panel.Shown && !panel_.Shown;
+        var closed = !panel.Shown && panel_.Shown;
+        panel_ = panel;
+        if (opened && !capture_.Capturing && settings_.AutoCapture != AutoCaptureMode.Off &&
+            !(panel.Stream && settings_.AutoCapture == AutoCaptureMode.ExceptStream))
+        {
+            SetCapture(true, automatic: true);
+        }
+        else if (closed && autoCaptured_ && capture_.Capturing)
+        {
+            SetCapture(false, automatic: true);
+        }
         UpdateUi();
     }
 
@@ -190,7 +231,7 @@ sealed class TrayApp : ApplicationContext
         switch (settings_.CaptureIndicator)
         {
         case IndicatorMode.Overlay when capturing:
-            indicator_.ShowCapturing(hotkey, settings_.CaptureMouse);
+            indicator_.ShowCapturing(hotkey, mouse_.Capturing);
             break;
         case IndicatorMode.Overlay when lost:
             indicator_.ShowMessage("Связь с Frame потеряна", "Клавиатура снова работает на ПК", 3000, true);
@@ -200,7 +241,7 @@ sealed class TrayApp : ApplicationContext
             break;
         case IndicatorMode.Notification:
             tray_.ShowBalloonTip(capturing ? 3000 : 1500, "FK Remote",
-                capturing ? (settings_.CaptureMouse ? "Клавиатура и мышь управляют Frame. Вернуть ПК: "
+                capturing ? (mouse_.Capturing ? "Клавиатура и мышь управляют Frame. Вернуть ПК: "
                                                     : "Клавиатура печатает во Frame. Вернуть ПК: ") + hotkey
                 : lost ? "Связь с Frame потеряна, клавиатура снова на ПК"
                        : "Клавиатура снова на ПК",
@@ -209,7 +250,9 @@ sealed class TrayApp : ApplicationContext
         }
     }
 
-    void SetCapture(bool on)
+    // `automatic`: the Frame keyboard's panel asked; such a capture takes
+    // only the keyboard, as the panel can't use the mouse.
+    void SetCapture(bool on, bool automatic = false)
     {
         if (on && link_.State != LinkState.Connected)
         {
@@ -220,8 +263,9 @@ sealed class TrayApp : ApplicationContext
         {
             return;
         }
+        autoCaptured_ = on && automatic;
         capture_.SetCapturing(on);
-        mouse_.SetCapturing(on && settings_.CaptureMouse);
+        mouse_.SetCapturing(on && settings_.CaptureMouse && !automatic);
         link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));
         Log.Write(on ? "capture on" : "capture off");
         Indicate(on);
@@ -238,6 +282,8 @@ sealed class TrayApp : ApplicationContext
             }
             capture_.SetCapturing(false); // never swallow keys that go nowhere
             mouse_.SetCapturing(false);
+            autoCaptured_ = false;
+            panel_ = PanelState.None;
             agentStatus_ = "";
         }
         UpdateUi();
@@ -254,6 +300,10 @@ sealed class TrayApp : ApplicationContext
             LinkState.Connecting => "Подключение к Frame…",
             _ => "Frame не найден, повтор…",
         };
+        if (connected && panel_.Shown)
+        {
+            state += ", клавиатура Frame открыта";
+        }
         statusItem_.Text = agentStatus_.Length > 0 ? state + " (" + agentStatus_ + ")" : state;
         captureItem_.Text = (capture_.Capturing ? "Вернуть клавиатуру ПК" : "Печатать во Frame") + "\t" + hotkey;
         captureItem_.Checked = capture_.Capturing;
@@ -267,6 +317,10 @@ sealed class TrayApp : ApplicationContext
             item.Checked = settings_.CaptureIndicator == mode;
         }
         mouseItem_.Checked = settings_.CaptureMouse;
+        foreach (var (mode, item) in autoItems_)
+        {
+            item.Checked = settings_.AutoCapture == mode;
+        }
         autostartItem_.Checked = Autostart.Enabled;
         var tip = capture_.Capturing ? "FK Remote: клавиатура печатает во Frame" : "FK Remote: " + state;
         tray_.Text = tip.Length > 63 ? tip[..63] : tip;

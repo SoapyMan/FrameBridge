@@ -29,7 +29,7 @@ A frame longer than the limit is a fatal error: the receiver closes the stream.
 | 6 | MOUSE_BUTTON | client → server | `u16` evdev button (`BTN_LEFT` 0x110 … `BTN_TASK` 0x117), `u8` value: 0 release, 1 press |
 | 10 | CLIPBOARD | both | `u64` sequence (LE), then UTF-8 text, no terminator |
 | 12 | SETTINGS | client → server | UTF-8 `key=value\n` lines |
-| 20 | PANEL | server → client | `u8` shown, `u8` target, `u8` typing possible, UTF-8 language short name (reserved for stage 2) |
+| 20 | PANEL | server → client | `u8` shown, `u8` target, `u8` typing possible, UTF-8 language short name (may be empty) |
 | 30 | STATUS | server → client | `u8` level (0 info, 1 warning, 2 error), UTF-8 text |
 
 Receivers ignore unknown types and unknown settings keys.
@@ -42,5 +42,6 @@ Receivers ignore unknown types and unknown settings keys.
 - **Release paths:** the server releases every held key on RELEASE_ALL, on silence, on end of stream and on exit. The client sends RELEASE_ALL whenever it stops capturing.
 - **Clipboard:** sent only in the directions the client's `clipboard` setting allows (`off`, `to-frame`, `to-pc`, `both`; default `off`). With `to-pc`/`both` off the server does not read the clipboard at all. Neither side sends back text it just received. Contents are never logged.
 - **Settings** known in version 2: `clipboard`.
-- **PANEL targets:** 0 none, 1 local window, 2 Steam field, 3 Steam stream, 4 Moonlight.
+- **PANEL** says whether a keyboard is open on the Frame, so the client can capture its keyboard meanwhile; keys still go where KEY frames always go. The agent sends one when SteamVR's keyboard opens or closes or Full Keyboard's panel (`org.framekeyboard.panel`) shows or hides, telling a close only after 0.3 s so that Full Keyboard replacing SteamVR's keyboard reads as one opening. Shown and typing are equal there and the language is empty.
+- **PANEL targets:** 0 none, 1 local window, 2 Steam field, 3 Steam stream, 4 Moonlight. The agent sends 3 for a keyboard opened for `steamlink*`, 2 for `valve.steam.gamepadui*`, otherwise 1.
 - STATUS text never contains typed keys or clipboard contents.

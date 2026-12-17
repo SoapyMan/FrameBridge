@@ -3,6 +3,7 @@
 #include "clipboard.hpp"
 #include "key_sink.hpp"
 #include "mouse_sink.hpp"
+#include "vr_keyboard.hpp"
 
 #include <functional>
 #include <memory>
@@ -21,7 +22,10 @@ enum class ClipboardMode { Off, ToFrame, ToPc, Both };
 class Session {
   public:
     using MouseFactory = std::function<std::unique_ptr<MouseSink>()>;
-    Session(int in, int out, KeySink& keys, Clipboard* clipboard, MouseFactory mouse = {});
+    // `keyboard`: SteamVR's keyboard, reported to the PC as it opens and
+    // closes so the PC can take its own keyboard meanwhile; may be null.
+    Session(int in, int out, KeySink& keys, Clipboard* clipboard, MouseFactory mouse = {},
+            VrKeyboard* keyboard = nullptr);
     // 0 after an orderly close, non-zero after a protocol or I/O error.
     int run();
 
@@ -34,6 +38,7 @@ class Session {
     bool write_all(const void* data, std::size_t size);
     MouseSink* mouse();
     void release_all();
+    bool send_panel(const VrKeyboard::State& state);
     int in_, out_;
     KeySink& keys_;
     Clipboard* clipboard_;
@@ -42,6 +47,7 @@ class Session {
     bool mouse_failed_{};
     ClipboardMode mode_{ClipboardMode::Off};
     std::uint64_t clipboard_seq_{};
+    VrKeyboard* keyboard_{};
 };
 
 } // namespace fkremote

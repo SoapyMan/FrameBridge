@@ -35,8 +35,30 @@ const char* mode_name(ClipboardMode mode) {
 
 } // namespace
 
-Session::Session(int in, int out, KeySink& keys, Clipboard* clipboard, MouseFactory mouse)
-    : in_(in), out_(out), keys_(keys), clipboard_(clipboard), make_mouse_(std::move(mouse)) {}
+Session::Session(int in, int out, KeySink& keys, Clipboard* clipboard, MouseFactory mouse,
+                 VrKeyboard* keyboard)
+    : in_(in), out_(out), keys_(keys), clipboard_(clipboard), make_mouse_(std::move(mouse)),
+      keyboard_(keyboard) {}
+
+bool Session::send_panel(const VrKeyboard::State& state) {
+    // PANEL (docs/protocol.md): shown, target, typing, language. The
+    // target comes from the overlay the keyboard opened for: Steam's
+    // streaming client, Steam's own interface, or anything else on the
+    // Frame. Keys still go to uinput; the PC only takes its keyboard.
+    std::uint8_t target = 0;
+    if (state.open) {
+        if (state.overlay.rfind("steamlink", 0) == 0) {
+            target = 3;
+        } else if (state.overlay.rfind("valve.steam.gamepadui", 0) == 0) {
+            target = 2;
+        } else {
+            target = 1;
+        }
+    }
+    const char payload[3] = {static_cast<char>(state.open ? 1 : 0), static_cast<char>(target),
+                             static_cast<char>(state.open ? 1 : 0)};
+    return send(FKR_PANEL, payload, sizeof payload);
+}
 
 MouseSink* Session::mouse() {
     if (!mouse_ && make_mouse_ && !mouse_failed_) {
@@ -208,6 +230,14 @@ int Session::run() {
     constexpr double abandoned_after_seconds = 30;
     bool quiet = false; // keys were released for silence; nothing more to do until data arrives
     std::string described = clipboard_ ? clipboard_->describe() : "";
+    const auto started = Clock::now();
+    if (keyboard_) {
+        keyboard_->poll(0);
+        if (keyboard_->state().open && !send_panel(keyboard_->state())) {
+            release_all();
+            return 1;
+        }
+    }
 
     for (;;) {
         std::vector<pollfd> descriptors{{in_, POLLIN, 0}};
@@ -254,6 +284,17 @@ int Session::run() {
                         dispatch(type, frame, length);
                     }
                 }
+            }
+        }
+        if (keyboard_) {
+            if (const auto change = keyboard_->poll(seconds_since(started))) {
+                std::cerr << "fk-remote-agent: SteamVR keyboard " << (change->open ? "open" : "closed")
+                          << '\n';
+                if (!send_panel(*change)) {
+                    release_all();
+                    return 1;
+                }
+                last_sent = Clock::now();
             }
         }
         if (clipboard_) {

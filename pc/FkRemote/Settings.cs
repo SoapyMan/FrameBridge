@@ -4,6 +4,10 @@ using System.Text.Json.Serialization;
 namespace FkRemote;
 
 enum ClipboardMode { Off, ToFrame, ToPc, Both }
+// When the Full Keyboard fork's panel opens on the Frame: take the PC's
+// keyboard (not its mouse), never, or not over a stream, where the PC's own
+// keys already reach the streamed computer.
+enum AutoCaptureMode { Off, ExceptStream, Always }
 
 // %APPDATA%\FkRemote\settings.json. Holds no secrets: ssh authenticates with
 // the user's own key, as configured for OpenSSH.
@@ -25,6 +29,7 @@ sealed class Settings
     // Multiplies mouse movement sent to the Frame, whose compositor adds its
     // own acceleration to Windows'.
     public double MouseSensitivity { get; set; } = 1.0;
+    public AutoCaptureMode AutoCapture { get; set; } = AutoCaptureMode.ExceptStream;
     // Volume and media keys keep working on the PC even while capturing.
     public bool KeepMediaKeysOnPc { get; set; } = true;
     // How to show that the keyboard types into the Frame: a banner on the

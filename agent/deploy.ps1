@@ -18,7 +18,9 @@ $remote = Split-Path -Parent $PSScriptRoot   # ...\remote
 $archive = Join-Path $env:TEMP 'fk-remote-agent-src.tar'
 if (Test-Path $archive) { Remove-Item $archive }
 # Only the agent and the shared protocol: nothing else from the repository.
-tar.exe -cf $archive -C $remote --exclude=build protocol agent/CMakeLists.txt agent/src agent/tests
+# OpenVR's header comes from Full Keyboard's vendored copy, kept at the same
+# relative place so agent/CMakeLists.txt finds it.
+tar.exe -cf $archive -C (Split-Path -Parent $remote) --exclude=build remote/protocol remote/agent/CMakeLists.txt remote/agent/src remote/agent/tests third_party/openvr/openvr.h
 if ($LASTEXITCODE -ne 0) { throw 'tar failed' }
 
 $dir = '/tmp/fk-remote-agent-build'
@@ -31,8 +33,8 @@ Remove-Item $archive
 $steps = @(
     "cd $dir",
     'tar -xf src.tar',
-    'cmake -S agent -B build -G Ninja -DCMAKE_INSTALL_PREFIX=$HOME/.local > build.log',
-    'cmake --build build >> build.log || { cat build.log; exit 1; }',
+    'cmake -S remote/agent -B build -G Ninja -DCMAKE_INSTALL_PREFIX=$HOME/.local > build.log',
+    'nice -n 19 ionice -c3 cmake --build build -j1 >> build.log || { cat build.log; exit 1; }',
     'ctest --test-dir build --output-on-failure'
 )
 if ($SelfTest) { $steps += './build/fk-remote-agent --self-test' }

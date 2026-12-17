@@ -7,9 +7,11 @@
 #include "uinput_mouse.hpp"
 #include "uinput_sink.hpp"
 #include "version.hpp"
+#include "vr_keyboard.hpp"
 #include "x11_clipboard.hpp"
 
 #include <cerrno>
+#include <cstdlib>
 #include <chrono>
 #include <csignal>
 #include <cstring>
@@ -25,7 +27,8 @@
 namespace {
 
 void usage() {
-    std::cerr << "usage: fk-remote-agent [--stdio] [--keys uinput|none] [--mouse uinput|none] [--no-clipboard]\n"
+    std::cerr << "usage: fk-remote-agent [--stdio] [--keys uinput|none] [--mouse uinput|none] [--no-clipboard] [--no-vr-keyboard]\n"
+                 "       fk-remote-agent --watch-vr-keyboard [seconds]\n"
                  "       fk-remote-agent --self-test\n"
                  "       fk-remote-agent --version\n";
 }
@@ -109,6 +112,25 @@ int self_test() {
     return keys && pointer ? 0 : 1;
 }
 
+// Prints when SteamVR's keyboard opens and closes, and for which overlay,
+// for a while: a check that this SteamVR sends the global events at all.
+int watch_vr_keyboard(double seconds) {
+    fkremote::VrKeyboard keyboard;
+    const auto start = std::chrono::steady_clock::now();
+    for (;;) {
+        const double now =
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        if (now > seconds) {
+            return 0;
+        }
+        if (const auto change = keyboard.poll(now)) {
+            std::cout << now << " s: " << (change->open ? "open for '" + change->overlay + "'" : "closed")
+                      << std::endl;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -116,6 +138,7 @@ int main(int argc, char** argv) {
     std::string keys = "uinput";
     std::string mouse = "uinput";
     bool clipboard = true;
+    bool vr_keyboard = true;
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
         if (argument == "--stdio") {
@@ -126,6 +149,11 @@ int main(int argc, char** argv) {
             mouse = argv[++i];
         } else if (argument == "--no-clipboard") {
             clipboard = false;
+        } else if (argument == "--no-vr-keyboard") {
+            vr_keyboard = false;
+        } else if (argument == "--watch-vr-keyboard") {
+            const double seconds = i + 1 < argc ? std::atof(argv[++i]) : 60;
+            return watch_vr_keyboard(seconds > 0 ? seconds : 60);
         } else if (argument == "--self-test") {
             try {
                 return self_test();
@@ -164,7 +192,12 @@ int main(int argc, char** argv) {
         if (clipboard) {
             board = std::make_unique<fkremote::X11Clipboard>();
         }
-        fkremote::Session session(STDIN_FILENO, STDOUT_FILENO, *sink, board.get(), std::move(pointer));
+        std::unique_ptr<fkremote::VrKeyboard> watch;
+        if (vr_keyboard) {
+            watch = std::make_unique<fkremote::VrKeyboard>();
+        }
+        fkremote::Session session(STDIN_FILENO, STDOUT_FILENO, *sink, board.get(), std::move(pointer),
+                                  watch.get());
         return session.run();
     } catch (const std::exception& error) {
         std::cerr << "fk-remote-agent: " << error.what() << '\n';

@@ -1,0 +1,198 @@
+#include "vr_keyboard.hpp"
+
+#include "openvr.h"
+
+#include <cstdlib>
+#include <string>
+#include <dlfcn.h>
+#include <iostream>
+
+namespace fkremote {
+namespace {
+
+using InitFn = decltype(&vr::VR_InitInternal2);
+using ShutdownFn = decltype(&vr::VR_ShutdownInternal);
+using InterfaceFn = decltype(&vr::VR_GetGenericInterface);
+
+InitFn init_fn;
+ShutdownFn shutdown_fn;
+InterfaceFn interface_fn;
+
+constexpr double retry_seconds = 5;
+// Full Keyboard (org.framekeyboard.panel) replaces SteamVR's keyboard by
+// closing it right after it opens and showing its panel: a close is told
+// only after this long, so that swap doesn't release the PC's keyboard.
+constexpr double close_delay_seconds = 0.3;
+constexpr const char* panel_key = "org.framekeyboard.panel";
+
+vr::IVRSystem* system_of(void* p) { return static_cast<vr::IVRSystem*>(p); }
+
+} // namespace
+
+VrKeyboard::VrKeyboard() = default;
+
+VrKeyboard::~VrKeyboard() {
+    disconnect();
+    if (library_) {
+        ::dlclose(library_);
+    }
+}
+
+bool VrKeyboard::load() {
+    if (library_) {
+        return true;
+    }
+    if (load_failed_) {
+        return false;
+    }
+    // The Frame's SteamVR ships its client library here; FKREMOTE_OPENVR
+    // names another (a desktop SteamVR, say).
+    const char* candidates[] = {std::getenv("FKREMOTE_OPENVR"),
+                                "/opt/steamvr/bin/linuxarm64/libopenvr_api.so",
+                                "/opt/steamvr/bin/linux64/libopenvr_api.so"};
+    for (const char* path : candidates) {
+        if (!path) {
+            continue;
+        }
+        library_ = ::dlopen(path, RTLD_NOW | RTLD_LOCAL);
+        if (library_) {
+            break;
+        }
+    }
+    if (library_) {
+        init_fn = reinterpret_cast<InitFn>(::dlsym(library_, "VR_InitInternal2"));
+        shutdown_fn = reinterpret_cast<ShutdownFn>(::dlsym(library_, "VR_ShutdownInternal"));
+        interface_fn = reinterpret_cast<InterfaceFn>(::dlsym(library_, "VR_GetGenericInterface"));
+        if (init_fn && shutdown_fn && interface_fn) {
+            return true;
+        }
+        ::dlclose(library_);
+        library_ = nullptr;
+    }
+    load_failed_ = true;
+    std::cerr << "fk-remote-agent: no OpenVR library, SteamVR's keyboard is not watched\n";
+    return false;
+}
+
+void VrKeyboard::connect(double now) {
+    next_try_ = now + retry_seconds;
+    if (!load()) {
+        return;
+    }
+    // Background: never starts SteamVR, and fails while it isn't running.
+    vr::EVRInitError error = vr::VRInitError_None;
+    init_fn(&error, vr::VRApplication_Background, nullptr);
+    if (error != vr::VRInitError_None) {
+        return;
+    }
+    system_ = interface_fn(vr::IVRSystem_Version, &error);
+    if (!system_ || error != vr::VRInitError_None) {
+        shutdown_fn();
+        system_ = nullptr;
+        return;
+    }
+    error = vr::VRInitError_None;
+    overlay_ = interface_fn(vr::IVROverlay_Version, &error);
+    if (error != vr::VRInitError_None) {
+        overlay_ = nullptr;
+    }
+    connected_ = true;
+    std::cerr << "fk-remote-agent: watching SteamVR's keyboard\n";
+}
+
+void VrKeyboard::disconnect() {
+    if (connected_) {
+        shutdown_fn();
+    }
+    connected_ = false;
+    system_ = overlay_ = nullptr;
+    panel_ = 0;
+    steam_ = {};
+}
+
+bool VrKeyboard::panel_visible(double now) {
+    auto* overlay = static_cast<vr::IVROverlay*>(overlay_);
+    if (!overlay) {
+        return false;
+    }
+    if (panel_ == 0) {
+        if (now < next_find_) {
+            return false;
+        }
+        next_find_ = now + 1;
+        vr::VROverlayHandle_t handle = vr::k_ulOverlayHandleInvalid;
+        if (overlay->FindOverlay(panel_key, &handle) != vr::VROverlayError_None ||
+            handle == vr::k_ulOverlayHandleInvalid) {
+            return false;
+        }
+        panel_ = handle;
+    }
+    // A handle from a Full Keyboard that has since quit is unknown now:
+    // look for the next one.
+    char key[vr::k_unVROverlayMaxKeyLength]{};
+    vr::EVROverlayError error = vr::VROverlayError_None;
+    overlay->GetOverlayKey(panel_, key, sizeof key, &error);
+    if (error != vr::VROverlayError_None || std::string(key) != panel_key) {
+        panel_ = 0;
+        return false;
+    }
+    return overlay->IsOverlayVisible(panel_);
+}
+
+std::optional<VrKeyboard::State> VrKeyboard::poll(double now) {
+    const State before = state_;
+    if (!connected_ && now >= next_try_) {
+        connect(now);
+    }
+    vr::VREvent_t event{};
+    while (connected_ && system_of(system_)->PollNextEvent(&event, sizeof event)) {
+        switch (event.eventType) {
+        case vr::VREvent_Quit:
+            // SteamVR is going: let it, and look for the next one later.
+            system_of(system_)->AcknowledgeQuit_Exiting();
+            disconnect();
+            next_try_ = now + retry_seconds;
+            break;
+        case vr::VREvent_KeyboardOpened_Global: {
+            steam_.open = true;
+            steam_.overlay.clear();
+            const auto handle = event.data.keyboard.overlayHandle;
+            if (overlay_ && handle != vr::k_ulOverlayHandleInvalid) {
+                char key[vr::k_unVROverlayMaxKeyLength]{};
+                vr::EVROverlayError error = vr::VROverlayError_None;
+                static_cast<vr::IVROverlay*>(overlay_)->GetOverlayKey(handle, key, sizeof key, &error);
+                if (error == vr::VROverlayError_None) {
+                    steam_.overlay = key;
+                }
+            }
+            break;
+        }
+        case vr::VREvent_KeyboardClosed_Global:
+            steam_ = {};
+            break;
+        default:
+            break;
+        }
+    }
+    State now_open = steam_;
+    if (!now_open.open && connected_ && panel_visible(now)) {
+        now_open.open = true;
+    }
+    if (now_open.open) {
+        closed_since_ = -1;
+        state_ = now_open;
+    } else if (state_.open) {
+        if (closed_since_ < 0) {
+            closed_since_ = now;
+        }
+        if (now - closed_since_ >= close_delay_seconds || !connected_) {
+            state_ = {};
+        }
+    }
+    if (state_ == before) {
+        return std::nullopt;
+    }
+    return state_;
+}
+
+} // namespace fkremote
