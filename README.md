@@ -1,147 +1,150 @@
-# FrameBridge: клавиатура, мышь и буфер обмена ПК для Steam Frame
+# FrameBridge: the PC's keyboard, mouse and clipboard for the Steam Frame
 
-Печать на Frame с физической клавиатуры ПК, управление мышью ПК и синхронизация буфера обмена между ПК и Frame. Всё ходит через ваш SSH-ключ: на Frame не открывается ни одного порта, пароли нигде не хранятся.
+**English** | [Русский](README.ru.md)
 
-Клавиши попадают во Frame через виртуальную клавиатуру (uinput), и работают все сочетания вроде Ctrl+A. Язык берётся из раскладки Windows: на время захвата агент ставит ту же раскладку на X-серверы Frame, а Alt+Shift переключает языки, установленные в Windows. Когда шлем снимают, клавиатура и мышь возвращаются на ПК. Когда на Frame открывается клавиатура (стоковая клавиатура SteamVR или панель Full Keyboard), хелпер сам захватывает клавиатуру ПК, а когда она закрывается — отпускает. Full Keyboard для этого не меняется: агент следит за ним через публичный API OpenVR. Исследование и первоначальный дизайн — в [docs/research.ru.md](docs/research.ru.md).
+Type on the Frame with the PC's physical keyboard, use the PC's mouse there and sync the clipboard between the PC and the Frame. Everything goes through your own SSH key: no port is opened on the Frame and no password is stored anywhere.
 
-Проект вырос из FK Remote, дополнения к форку [Full Keyboard for Steam Frame](https://github.com/SoapyMan/steam-frame-full-keyboard), и унаследовал его историю коммитов. От Full Keyboard он не зависит. Печать через движок языков Full Keyboard пробовали и отказались: каждое нажатие ждало доставки предыдущего, ввод отставал, а сочетания клавиш не работали. Канал ввода текста Gamescope тоже не подходит: метод ввода может быть только один, и его держит Full Keyboard.
+Keys reach the Frame through a virtual keyboard (uinput), so every shortcut such as Ctrl+A works. The language follows the Windows layout: while capturing, the agent sets the same layout on the Frame's X servers, and Alt+Shift cycles through the languages installed in Windows. When the headset comes off, keyboard and mouse go back to the PC. When a keyboard opens on the Frame (SteamVR's stock keyboard or the Full Keyboard panel), the helper captures the PC's keyboard by itself and lets it go when that keyboard closes. Full Keyboard stays unmodified: the agent watches it through the public OpenVR API. The original research and design are in [docs/research.ru.md](docs/research.ru.md) (Russian).
 
-## Из чего состоит
+The project grew out of FK Remote, an add-on to a fork of [Full Keyboard for Steam Frame](https://github.com/SoapyMan/steam-frame-full-keyboard), and keeps its commit history. It doesn't depend on Full Keyboard. Typing through Full Keyboard's language engine was tried and dropped: each key waited for the previous one to be delivered, input lagged and shortcuts didn't work. Gamescope's text input channel doesn't fit either: there can be only one input method, and Full Keyboard holds it.
 
-```
-  protocol/   протокол на C11 без зависимостей: можно встроить в любую клавиатуру
-  agent/      framebridge-agent для Frame: клавиатура и мышь через uinput, буфер обмена X11,
-              раскладка X (setxkbmap), клавиатура и шлем через OpenVR, сессия через stdio
-  pc/         FrameBridge для Windows: значок в трее, перехват клавиатуры и мыши, буфер обмена, ssh
-  tools/      agent_probe.py: проверка агента с ПК, ничего не печатает
-  docs/       protocol.md (формат обмена), research.ru.md (исследование и дизайн)
-  third_party/openvr/  заголовок OpenVR 2.15.6 и его лицензия (BSD); библиотеку даёт SteamVR
-```
-
-Как всё связано:
+## What's inside
 
 ```
-FrameBridge.exe (трей) ──ssh -T steamos@frame ~/.local/bin/framebridge-agent──► framebridge-agent
-     клавиши (evdev), буфер обмена,    ⇄  буфер обмена, статус,        ├─ /dev/uinput → Gamescope / KWin
-     раскладка                          клавиатура Frame открыта,   ├─ CLIPBOARD на X :0 и :1
-                                        шлем снят/надет             ├─ setxkbmap на X :0 и :1
-                                                                    └─ OpenVR: события клавиатуры SteamVR,
-                                                                       видимость org.framekeyboard.panel,
-                                                                       активность шлема
+  protocol/   the protocol in dependency-free C11: can be embedded in any keyboard
+  agent/      framebridge-agent for the Frame: keyboard and mouse through uinput, X11 clipboard,
+              X layout (setxkbmap), keyboard and headset through OpenVR, session over stdio
+  pc/         FrameBridge for Windows: tray icon, keyboard and mouse capture, clipboard, ssh
+  tools/      agent_probe.py: checks the agent from the PC, types nothing
+  docs/       protocol.md (wire format), research.ru.md (research and design)
+  third_party/openvr/  OpenVR 2.15.6 header and its license (BSD); SteamVR supplies the library
 ```
 
-Модульность:
-- Мышь в агенте спрятана за интерфейсом `MouseSink` (`agent/src/mouse_sink.hpp`), а протокол передаёт относительное движение. Поэтому позже можно добавить приёмник, который двигает курсор в VR-оболочке (например, во FrameTop), а не системный указатель.
-- Агент получает клавиши через интерфейс `KeySink` (`agent/src/key_sink.hpp`). Другая клавиатура может принимать тот же протокол напрямую: достаточно взять `protocol/framebridge_protocol.{h,c}`.
-- За открытием клавиатуры следит `VrKeyboard` (`agent/src/vr_keyboard.{hpp,cpp}`). Он подгружает `libopenvr_api.so` из SteamVR во время работы, поэтому агент работает и без SteamVR, а SteamVR не запускает.
-- Буфер обмена спрятан за интерфейсом `Clipboard` (`agent/src/clipboard.hpp`). Сейчас есть реализация для X11 (Gamescope); для рабочего стола Desktop-режима можно добавить Wayland-версию.
+How it fits together:
 
-## Установка
+```
+FrameBridge.exe (tray) ──ssh -T steamos@frame ~/.local/bin/framebridge-agent──► framebridge-agent
+     keys (evdev), clipboard,          ⇄  clipboard, status,           ├─ /dev/uinput → Gamescope / KWin
+     layout                               Frame keyboard open,      ├─ CLIPBOARD on X :0 and :1
+                                          headset on/off            ├─ setxkbmap on X :0 and :1
+                                                                    └─ OpenVR: SteamVR keyboard events,
+                                                                       org.framekeyboard.panel visibility,
+                                                                       headset activity
+```
 
-### 1. Агент на Frame
+Modularity:
+- The agent's mouse sits behind the `MouseSink` interface (`agent/src/mouse_sink.hpp`) and the protocol carries relative motion, so a later receiver can move a cursor in a VR shell (FrameTop, say) instead of the system pointer.
+- The agent takes keys through the `KeySink` interface (`agent/src/key_sink.hpp`). Another keyboard can speak the same protocol directly: take `protocol/framebridge_protocol.{h,c}`.
+- `VrKeyboard` (`agent/src/vr_keyboard.{hpp,cpp}`) watches keyboards opening. It loads SteamVR's `libopenvr_api.so` at run time, so the agent runs without SteamVR and never starts it.
+- The clipboard sits behind the `Clipboard` interface (`agent/src/clipboard.hpp`). There is an X11 implementation (Gamescope); a Wayland one can be added for the Desktop mode.
 
-Нужны вход на Frame по SSH-ключу (без пароля) и PowerShell на ПК:
+## Installation
+
+### 1. The agent on the Frame
+
+You need key-based SSH login to the Frame (no password) and PowerShell on the PC:
 
 ```powershell
 .\agent\deploy.ps1 -Frame steamos@192.168.1.195 -SelfTest
 ```
 
-Скрипт копирует исходники агента во временную папку на Frame, собирает их там (компилятор и библиотеки в SteamOS на Frame уже есть), запускает тесты и устанавливает `~/.local/bin/framebridge-agent`. Затем временная папка удаляется. С `-SelfTest` агент дополнительно создаёт виртуальную клавиатуру, эксклюзивно её захватывает и проверяет, что нажатие доходит. В приложения при этом ничего не печатается.
+The script copies the agent's sources to a temporary folder on the Frame, builds them there (SteamOS on the Frame already has the compiler and libraries), runs the tests and installs `~/.local/bin/framebridge-agent`. Then the temporary folder is removed. The build runs at idle priority with one job, so VR keeps running smoothly. With `-SelfTest` the agent also creates a virtual keyboard, grabs it exclusively and checks that a key press arrives; nothing is typed into applications.
 
-Агент не устанавливается как служба и не запускается сам. Его запускает хелпер с ПК на время SSH-сессии.
+The agent is not installed as a service and doesn't start by itself. The PC helper starts it for the length of its SSH session.
 
-### 2. Хелпер на ПК
+### 2. The helper on the PC
 
 ```powershell
 dotnet build .\pc\FrameBridge -c Release
 .\pc\FrameBridge\bin\Release\net8.0-windows\FrameBridge.exe
 ```
 
-Нужен .NET 8 Desktop Runtime. Хелпер живёт в трее и сам переподключается, если Frame спит или недоступен. Автозапуск при входе в Windows включается в меню («Запускать вместе с Windows», ключ `HKCU\...\Run`).
+It needs the .NET 8 Desktop Runtime. The helper lives in the tray and reconnects by itself while the Frame sleeps or is out of reach. Starting at Windows sign-in is a menu item ("Start with Windows", the `HKCU\...\Run` key).
 
-Настройки лежат в `%APPDATA%\FrameBridge\settings.json` (пункт меню «Открыть настройки…»):
+Settings are in `%APPDATA%\FrameBridge\settings.json` ("Open settings…" in the menu):
 
-| Ключ | По умолчанию | Что это |
+| Key | Default | What it is |
 |---|---|---|
-| `Host`, `User`, `Port` | `192.168.1.195`, `steamos`, `22` | адрес Frame |
-| `IdentityFile` | пусто | путь к ключу; пусто — ключи OpenSSH и `~/.ssh/config` |
-| `SshPath` | `C:\Windows\System32\OpenSSH\ssh.exe` | какой ssh запускать |
-| `AgentCommand` | `~/.local/bin/framebridge-agent` | команда на Frame |
-| `Clipboard` | `Off` | `Off` / `ToFrame` / `ToPc` / `Both` (это же есть в меню) |
-| `CaptureHotkey` | `Ctrl+Alt+F12` | включает и выключает захват клавиатуры |
-| `CaptureMouse` | `true` | захватывать вместе с клавиатурой и мышь (это же есть в меню) |
-| `MouseSensitivity` | `1.0` | множитель движения мыши на Frame |
-| `LanguageHotkey` | `alt+shift` | переключение языка при захвате: `alt+shift` / `ctrl+shift` / `win+space` / `ctrl+space` / `none` (это же есть в меню) |
-| `UiLanguage` | пусто | язык интерфейса: `en`, `ru` или другой из `languages`; пусто — как в Windows (это же есть в меню) |
-| `SyncLayout` | `true` | печатать на Frame в раскладке Windows (это же есть в меню) |
-| `AutoCapture` | `ExceptStream` | захват при открытии клавиатуры Frame: `ExceptStream` / `Always` / `Off` (это же есть в меню) |
-| `KeepMediaKeysOnPc` | `true` | клавиши громкости и медиа остаются на ПК |
-| `CaptureIndicator` | `Overlay` | как показывать захват: `Overlay` (окно на экране), `Notification` (уведомление Windows), `Off` (только значок; это же есть в меню) |
-| `IndicatorPosition` | `TopCenter` | где окно: `TopCenter`, `BottomCenter`, `TopRight`, `BottomRight` |
+| `Host`, `User`, `Port` | `192.168.1.195`, `steamos`, `22` | the Frame's address |
+| `IdentityFile` | empty | path to the key; empty: OpenSSH's keys and `~/.ssh/config` |
+| `SshPath` | `C:\Windows\System32\OpenSSH\ssh.exe` | which ssh to run |
+| `AgentCommand` | `~/.local/bin/framebridge-agent` | the command on the Frame |
+| `Clipboard` | `Off` | `Off` / `ToFrame` / `ToPc` / `Both` (also in the menu) |
+| `CaptureHotkey` | `Ctrl+Alt+F12` | turns keyboard capture on and off |
+| `CaptureMouse` | `true` | capture the mouse along with the keyboard (also in the menu) |
+| `MouseSensitivity` | `1.0` | multiplier for mouse motion on the Frame |
+| `LanguageHotkey` | `alt+shift` | switches language while capturing: `alt+shift` / `ctrl+shift` / `win+space` / `ctrl+space` / `none` (also in the menu) |
+| `UiLanguage` | empty | interface language: `en`, `ru` or another one from `languages`; empty: as in Windows (also in the menu) |
+| `SyncLayout` | `true` | type on the Frame in the Windows layout (also in the menu) |
+| `AutoCapture` | `ExceptStream` | capture when a keyboard opens on the Frame: `ExceptStream` / `Always` / `Off` (also in the menu) |
+| `KeepMediaKeysOnPc` | `true` | volume and media keys stay on the PC |
+| `CaptureIndicator` | `Overlay` | how capture shows: `Overlay` (banner on screen), `Notification` (Windows notification), `Off` (tray icon only; also in the menu) |
+| `IndicatorPosition` | `TopCenter` | where the banner is: `TopCenter`, `BottomCenter`, `TopRight`, `BottomRight` |
 
-После правки файла перезапустите хелпер.
+Restart the helper after editing the file.
 
-Журнал подключений: `%LOCALAPPDATA%\FrameBridge\framebridge.log`. В нём нет ни нажатых клавиш, ни содержимого буфера.
+Connection log: `%LOCALAPPDATA%\FrameBridge\framebridge.log`. It holds neither typed keys nor clipboard contents.
 
-## Использование
+### Interface language
 
-- **Захват клавиатуры** включается и выключается хоткеем (`Ctrl+Alt+F12`), левым кликом по значку или пунктом меню. Пока захват включён, значок оранжевый и все физические клавиши уходят на Frame: Windows их не видит, включая Win, Alt+Tab и Ctrl+Esc. Не перехватываются только Ctrl+Alt+Del и Win+L: это защищённые комбинации Windows.
-- **Мышь** захватывается вместе с клавиатурой (отключается пунктом «Захватывать и мышь»). Указатель Windows замирает в центре экрана, а движение, кнопки (включая боковые) и колёсико уходят на Frame. После выключения захвата указатель возвращается туда, где был. Пока мышь захвачена, кликнуть по значку в трее нельзя: выключайте захват хоткеем.
-- Мышь на Frame двигает системный указатель: в Desktop-режиме, в стриме и в 2D-приложениях. Дашборд SteamVR, панель Full Keyboard и другие VR-оверлеи управляются лучами контроллеров, мышь на них не действует.
-- Если мышь на Frame слишком быстрая или медленная (Windows и Frame добавляют каждый своё ускорение), поменяйте `MouseSensitivity`.
-- Пока захват включён, на экране с курсором мыши висит плашка «Клавиатура печатает во Frame» с подсказкой, как вернуть клавиатуру. Она не забирает фокус и пропускает клики мыши. После выключения на секунду появляется «Клавиатура снова на ПК», а при обрыве связи — «Связь с Frame потеряна». Вместо плашки можно выбрать уведомление Windows или только значок (меню «Показывать захват»).
-- Захват выключается сам при потере связи с Frame, при блокировке или смене пользователя Windows, а также при выходе из хелпера. Каждый раз Frame получает команду отпустить все клавиши.
-- Клавиши, напечатанные программно (например, стримингом Steam или Apollo/Sunshine для Frame), никогда не перехватываются, поэтому петли не будет.
-- Автоповтор при удержании клавиши делает сам Frame, ПК его не отправляет.
+The helper's menu, banner and notifications come in English and Russian. By default the language follows Windows; change it with "Interface language" in the menu. The strings are in `pc/FrameBridge/Languages/<tag>.json`: flat JSON of key → text, where `language.name` is the language's own name. To add a language without rebuilding, put such a file into `%APPDATA%\FrameBridge\languages` (for example `de.json`) and restart the helper. A key missing from a translation shows in English. A file named after a built-in language adds to and overrides its strings.
 
-**Захват при открытии клавиатуры Frame** (одноимённое меню):
-- *Да, кроме стрима* (по умолчанию): когда на Frame открывается стоковая клавиатура или панель Full Keyboard, захватывается только клавиатура ПК (мышь остаётся на ПК); когда клавиатура закрывается, захват отпускается. Клавиатуру, открытую для стрима Steam с ПК, хелпер пропускает: там печатает сам ПК.
-- *Всегда*: то же, включая стрим.
-- *Нет, только хоткеем*: автоматического захвата нет.
-- Захват, включённый вручную, при закрытии клавиатуры Frame не отпускается.
-- Агент узнаёт о стоковой клавиатуре из глобальных событий SteamVR, а о Full Keyboard — по видимости его оверлея `org.framekeyboard.panel`. Full Keyboard в режиме замены закрывает стоковую клавиатуру сразу после открытия, поэтому о закрытии агент сообщает с задержкой 0,3 с, чтобы захват не мигал. Текст клавиатур агент не читает.
-**Язык во Frame** (одноимённое меню):
-- *Как раскладка Windows* (по умолчанию включено): при захвате Frame печатает в раскладке активного окна Windows. Агент ставит её X-серверам Frame (`setxkbmap` на `:0` и `:1`), поэтому кириллица и другие языки печатаются физическими клавишами, а сочетания вроде Ctrl+A работают как обычно.
-- Пока клавиатура захвачена, Windows не видит Alt+Shift, поэтому его ловит хелпер и по кругу переключает языки, установленные в Windows. Сами Alt и Shift тоже уходят на Frame. Комбинацию можно сменить в меню: Ctrl+Shift, Win+Space или Ctrl+Space (у последних двух пробел на Frame не уходит). Текущий язык виден на плашке и в строке состояния.
-- Когда захват выключается, агент возвращает Frame его собственную раскладку (её же он возвращает при обрыве связи), а окно на ПК переключается на язык, на котором печатали последним.
-- Пока захват включён и выбран не английский, Full Keyboard, если печатать в нём лучами, тоже выдаёт символы этого языка: он печатает через ту же раскладку.
+### Moving from FK Remote
 
-**Снятый шлем.** Агент следит за активностью шлема в SteamVR: шлем снят, как только SteamVR перестаёт видеть на нём пользователя (уровень активности `Idle`, на Frame сразу после снятия). Тогда хелпер отпускает клавиатуру и мышь и показывает «Шлем снят». Пока шлем снят, клавиатура, открывшаяся на Frame, захват не включает; хоткей по-прежнему работает.
-
-- Проверить, что события доходят, можно без хелпера: `ssh steamos@192.168.1.195 '~/.local/bin/framebridge-agent --watch-vr-keyboard 60'` печатает открытия и закрытия клавиатуры и смену активности шлема в течение минуты.
-
-**Буфер обмена** (меню «Буфер обмена»):
-- *ПК → Frame*: при копировании на ПК текст сразу становится буфером обмена Frame, причём и в Steam (`:0`), и в приложениях (`:1`).
-- *Frame → ПК*: при копировании в приложении на Frame текст попадает в буфер ПК. Временные записи самого Full Keyboard (посимвольный ввод через Moonlight, вставка диктовки) пропускаются.
-- Копии, которые менеджеры паролей помечают как приватные (`ExcludeClipboardContentFromMonitorProcessing` и т. п.), на Frame не уходят.
-- Пока синхронизация к ПК выключена, агент вообще не читает буфер Frame.
-- Только текст, до 1 МиБ. Буфер рабочего стола в Desktop-режиме пока не поддерживается.
-- Текст, пришедший с ПК, остаётся в буфере Frame, пока жива SSH-сессия (то есть пока работает хелпер), или пока на Frame не скопируют что-то другое.
-
-## Проверка без печати
-
-```powershell
-python .\tools\agent_probe.py steamos@192.168.1.195
-```
-
-Скрипт запускает два агента с `--keys none` (клавиши никуда не уходят), отправляет нажатия и проверяет буфер обмена по кругу. При этом **один раз перезаписывается буфер обмена Frame**.
-
-### Язык интерфейса
-
-Меню, плашка и уведомления хелпера есть на английском и русском. По умолчанию язык берётся из Windows, сменить его можно в меню «Язык интерфейса». Строки лежат в `pc/FrameBridge/Languages/<язык>.json`: плоский JSON «ключ → текст», ключ `language.name` — название языка на нём самом. Чтобы добавить язык без пересборки, положите такой файл в `%APPDATA%\FrameBridge\languages` (например, `de.json`) и перезапустите хелпер. Ключ, которого нет в переводе, показывается по-английски. Файл с тегом встроенного языка дополняет и переопределяет его строки.
-
-### Переход с FK Remote
-
-При первом запуске FrameBridge переносит настройки из `%APPDATA%\FkRemote\settings.json` (команду старого агента `fk-remote-agent` заменяет на новую) и запись автозапуска. Старые папки не трогает. Агент на Frame поставьте заново через `deploy.ps1`, а старый удалите:
+On its first start FrameBridge carries over the settings from `%APPDATA%\FkRemote\settings.json` (replacing the old agent command `fk-remote-agent` with the new one) and the autostart entry. It leaves the old folders alone. Install the agent on the Frame again with `deploy.ps1` and remove the old one:
 
 ```powershell
 ssh steamos@192.168.1.195 rm ~/.local/bin/fk-remote-agent
 ```
 
-## Удаление
+## Usage
+
+- **Keyboard capture** turns on and off with the hotkey (`Ctrl+Alt+F12`), a left click on the tray icon or the menu. While capturing, the icon is orange and every physical key goes to the Frame: Windows doesn't see them, Win, Alt+Tab and Ctrl+Esc included. Only Ctrl+Alt+Del and Win+L stay with Windows: they are its secure combinations.
+- **The mouse** is captured with the keyboard (turn that off with "Capture the mouse too"). The Windows pointer freezes in the middle of the screen while motion, buttons (side ones included) and the wheel go to the Frame. When capture ends, the pointer goes back where it was. While the mouse is captured the tray icon can't be clicked: end capture with the hotkey.
+- On the Frame the mouse moves the system pointer: in the Desktop mode, in a stream and in 2D applications. The SteamVR dashboard, the Full Keyboard panel and other VR overlays are driven by controller lasers; the mouse doesn't act on them.
+- If the mouse is too fast or too slow on the Frame (Windows and the Frame each add their own acceleration), change `MouseSensitivity`.
+- While capturing, a banner "The keyboard types on the Frame" stays on the screen with the mouse pointer, with a hint on how to get the keyboard back. It takes no focus and lets mouse clicks through. When capture ends, "The keyboard is back on the PC" shows for a second, and "Lost the Frame" when the connection drops. Instead of the banner you can choose a Windows notification or the tray icon only ("Show capture" in the menu).
+- Capture ends by itself when the connection to the Frame is lost, when Windows locks or switches user, and when the helper exits. Each time the Frame is told to release every key.
+- Keys typed by software (Steam streaming, or Apollo/Sunshine for the Frame, for example) are never captured, so nothing loops.
+- The Frame repeats held keys by itself; the PC sends no auto-repeat.
+
+**Capture when a keyboard opens on the Frame** (the menu of that name):
+- *Yes, except over a stream* (default): when SteamVR's stock keyboard or the Full Keyboard panel opens on the Frame, only the PC's keyboard is captured (the mouse stays on the PC); when it closes, capture ends. A keyboard opened for a Steam stream from the PC is skipped: there the PC types itself.
+- *Always*: the same, streams included.
+- *No, hotkey only*: no automatic capture.
+- A capture started by hand doesn't end when the Frame's keyboard closes.
+- The agent learns about the stock keyboard from SteamVR's global events and about Full Keyboard from the visibility of its overlay `org.framekeyboard.panel`. Full Keyboard in replacement mode closes the stock keyboard right after it opens, so the agent reports a close only after 0.3 s, and capture doesn't flicker. The agent reads no keyboard text.
+
+**Language on the Frame** (the menu of that name):
+- *Same as the Windows layout* (on by default): while capturing, the Frame types in the layout of the active Windows window. The agent sets it on the Frame's X servers (`setxkbmap` on `:0` and `:1`), so Cyrillic and other languages come from the physical keys and shortcuts such as Ctrl+A work as usual.
+- While the keyboard is captured, Windows doesn't see Alt+Shift, so the helper catches it and cycles through the languages installed in Windows. Alt and Shift themselves still go to the Frame. The combination can be changed in the menu: Ctrl+Shift, Win+Space or Ctrl+Space (with the last two the Space doesn't reach the Frame). The current language shows on the banner and in the status line.
+- When capture ends, the agent gives the Frame its own layout back (as it also does when the connection drops), and the PC window switches to the language last typed in.
+- While capturing with a language other than English, Full Keyboard typed with lasers gives that language's characters too: it types through the same layout.
+
+**Headset off.** The agent watches the headset's activity in SteamVR: the headset is off as soon as SteamVR no longer sees a user wearing it (activity level `Idle`, right after taking it off on the Frame). The helper then releases keyboard and mouse and shows "Headset off". While the headset is off, a keyboard opening on the Frame doesn't start capture; the hotkey still works.
+
+- You can check that the events arrive without the helper: `ssh steamos@192.168.1.195 '~/.local/bin/framebridge-agent --watch-vr-keyboard 60'` prints keyboards opening and closing and the headset's activity changes for a minute.
+
+**Clipboard** (the "Clipboard" menu):
+- *PC → Frame*: what you copy on the PC becomes the Frame's clipboard at once, both in Steam (`:0`) and in applications (`:1`).
+- *Frame → PC*: what you copy in an application on the Frame lands in the PC's clipboard. Full Keyboard's own transient writes (character-by-character input over Moonlight, dictation pastes) are skipped.
+- Copies that password managers mark as private (`ExcludeClipboardContentFromMonitorProcessing` and the like) never go to the Frame.
+- While syncing to the PC is off, the agent doesn't read the Frame's clipboard at all.
+- Text only, up to 1 MiB. The Desktop mode's clipboard isn't supported yet.
+- Text from the PC stays in the Frame's clipboard while the SSH session lives (that is, while the helper runs) or until something else is copied on the Frame.
+
+## Checking without typing
+
+```powershell
+python .\tools\agent_probe.py steamos@192.168.1.195
+```
+
+The script starts two agents with `--keys none` (keys go nowhere), sends key presses and checks the clipboard round trip. This **overwrites the Frame's clipboard once**.
+
+## Uninstalling
 
 ```powershell
 ssh steamos@192.168.1.195 rm ~/.local/bin/framebridge-agent
 ```
 
-На ПК: выключите автозапуск в меню, выйдите из хелпера и удалите `%APPDATA%\FrameBridge` и `%LOCALAPPDATA%\FrameBridge`.
+On the PC: turn autostart off in the menu, exit the helper and delete `%APPDATA%\FrameBridge` and `%LOCALAPPDATA%\FrameBridge`.

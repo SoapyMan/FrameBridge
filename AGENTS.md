@@ -3,7 +3,9 @@
 The PC's keyboard, mouse and clipboard for a Steam Frame: a Windows tray
 helper (`pc/`), an agent on the Frame (`agent/`) and the protocol between them
 (`protocol/`, `docs/protocol.md`). Read `README.md` before changing behavior.
-The README is in Russian; keep it current with every user-visible change.
+The README is in English (`README.md`) and Russian (`README.ru.md`): change both in the same
+commit, with the same structure, links and language switcher, and name interface items as
+`pc/FrameBridge/Languages/<tag>.json` names them in that language.
 
 - **Builds on the Frame** (`agent/deploy.ps1`) run at idle priority with one
   job (`nice -n 19 ionice -c3 ... -j1`): parallel builds starved
