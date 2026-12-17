@@ -205,6 +205,7 @@ int Session::run() {
     auto last_received = Clock::now();
     auto last_sent = Clock::now();
     auto last_maintain = Clock::now();
+    constexpr double abandoned_after_seconds = 30;
     bool quiet = false; // keys were released for silence; nothing more to do until data arrives
     std::string described = clipboard_ ? clipboard_->describe() : "";
 
@@ -281,6 +282,15 @@ int Session::run() {
             release_all(); // the PC went quiet: nothing may stay held
             quiet = true;
             std::cerr << "fk-remote-agent: peer silent, keys released\n";
+        }
+        // A PC that stays silent this long has already reconnected through
+        // a new session (it gives up after FKR_TIMEOUT_MS). This one is a
+        // leftover of a dead connection that sshd has not noticed, so it
+        // goes away instead of holding its devices until TCP times out.
+        if (seconds_since(last_received) > abandoned_after_seconds) {
+            release_all();
+            std::cerr << "fk-remote-agent: peer gone, exiting\n";
+            return 0;
         }
         if (seconds_since(last_sent) * 1000 >= FKR_HEARTBEAT_MS) {
             if (!send(FKR_HEARTBEAT, nullptr, 0)) {
