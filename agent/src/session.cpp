@@ -63,7 +63,7 @@ bool Session::send_panel(const VrKeyboard::State& state) {
 MouseSink* Session::mouse() {
     if (!mouse_ && make_mouse_ && !mouse_failed_) {
         try {
-            mouse_ = make_mouse_();
+            mouse_ = make_mouse_(mouse_laser_);
             std::cerr << "framebridge-agent: mouse goes to " << mouse_->name() << '\n';
             status(0, "mouse: " + mouse_->name());
         } catch (const std::exception& error) {
@@ -160,6 +160,16 @@ void Session::apply_settings(const std::string& lines) {
                 clipboard_->set_watch(mode_ == ClipboardMode::ToPc || mode_ == ClipboardMode::Both);
             }
             std::cerr << "framebridge-agent: clipboard " << mode_name(mode_) << '\n';
+        } else if (key == "mouse") {
+            // A new choice takes effect with the next mouse frame: the old
+            // sink lets go of its buttons and goes (the laser hides).
+            const bool laser = value != "pointer";
+            if (laser != mouse_laser_) {
+                mouse_laser_ = laser;
+                mouse_.reset();
+                mouse_failed_ = false;
+            }
+            std::cerr << "framebridge-agent: mouse in VR " << (laser ? "on" : "off") << '\n';
         } else if (key == "layout") {
             // Keys held now were typed in the old layout; they come up
             // there too, as only their key codes travel.

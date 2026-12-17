@@ -135,24 +135,6 @@ std::optional<bool> VrKeyboard::is_dashboard_pointer(const char* serial) {
     return std::nullopt;
 }
 
-std::string VrKeyboard::pointer_hand() {
-    if (!connected_ || !overlay_) {
-        return "";
-    }
-    const auto pointer = static_cast<vr::IVROverlay*>(overlay_)->GetPrimaryDashboardDevice();
-    if (pointer == vr::k_unTrackedDeviceIndexInvalid) {
-        return "";
-    }
-    switch (system_of(system_)->GetControllerRoleForTrackedDeviceIndex(pointer)) {
-    case vr::TrackedControllerRole_LeftHand:
-        return "left";
-    case vr::TrackedControllerRole_RightHand:
-        return "right";
-    default:
-        return "";
-    }
-}
-
 std::string VrKeyboard::describe_pointer() {
     if (!connected_ || !overlay_) {
         return "no SteamVR";

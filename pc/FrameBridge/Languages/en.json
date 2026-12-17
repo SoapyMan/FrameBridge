@@ -3,6 +3,7 @@
   "menu.capture.start": "Type on the Frame",
   "menu.capture.stop": "Give the keyboard back to the PC",
   "menu.mouse": "Capture the mouse too",
+  "menu.mouse_vr": "Mouse in VR",
   "menu.clipboard": "Clipboard",
   "menu.clipboard.off": "Don't sync",
   "menu.clipboard.to_frame": "PC → Frame only",

@@ -22,7 +22,9 @@ enum class ClipboardMode { Off, ToFrame, ToPc, Both };
 // never sends one leaves no pointer device on the Frame.
 class Session {
   public:
-    using MouseFactory = std::function<std::unique_ptr<MouseSink>()>;
+    // `laser`: the PC wants the SteamVR laser where there is one (SETTINGS
+    // mouse=laser), else the system pointer.
+    using MouseFactory = std::function<std::unique_ptr<MouseSink>(bool laser)>;
     // `keyboard`: SteamVR's keyboard, reported to the PC as it opens and
     // closes so the PC can take its own keyboard meanwhile; may be null.
     Session(int in, int out, KeySink& keys, Clipboard* clipboard, MouseFactory mouse = {},
@@ -46,6 +48,7 @@ class Session {
     MouseFactory make_mouse_;
     std::unique_ptr<MouseSink> mouse_;
     bool mouse_failed_{};
+    bool mouse_laser_{true};
     ClipboardMode mode_{ClipboardMode::Off};
     std::uint64_t clipboard_seq_{};
     VrKeyboard* keyboard_{};

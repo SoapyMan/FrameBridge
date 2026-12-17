@@ -1,0 +1,20 @@
+{
+	"jsonid": "input_profile",
+	"controller_type": "framebridge_laser",
+	"device_class": "TrackedDeviceClass_Controller",
+	"resource_root": "framebridge",
+	"driver_name": "framebridge",
+	"input_bindingui_mode": "single_device",
+	"should_show_binding_errors": true,
+	"input_source": {
+		"/input/trigger": { "type": "trigger", "value": true, "click": true },
+		"/input/b": { "type": "button", "click": true },
+		"/input/x": { "type": "button", "click": true },
+		"/input/a": { "type": "button", "click": true },
+		"/input/joystick": { "type": "joystick" },
+		"/pose/raw": { "type": "pose" }
+	},
+	"default_bindings": [
+		{ "app_key": "openvr.component.vrcompositor", "binding_url": "framebridge_laser_vrcompositor.json" }
+	]
+}

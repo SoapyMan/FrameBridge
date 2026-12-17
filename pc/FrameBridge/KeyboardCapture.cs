@@ -44,6 +44,8 @@ sealed class KeyboardCapture : IDisposable
     readonly SynchronizationContext ui_;
     Hotkey hotkey_;
     bool hotkeyHeld_;
+    Hotkey? mouseVrHotkey_;
+    bool mouseVrHeld_;
     // The language switch while capturing (Windows doesn't see it then):
     // a pair (Alt+Shift, Ctrl+Shift) switches when one of it comes up with
     // no other key pressed meanwhile; Win/Ctrl+Space switches on Space,
@@ -58,6 +60,8 @@ sealed class KeyboardCapture : IDisposable
     public event Action<ushort, bool>? Key;
     // Raised on the UI thread when the hotkey is pressed.
     public event Action? HotkeyPressed;
+    // Raised on the UI thread when the Mouse in VR hotkey is pressed.
+    public event Action? MouseVrHotkeyPressed;
     // Raised on the UI thread when the language hotkey switches language.
     public event Action? LanguageSwitched;
 
@@ -77,6 +81,29 @@ sealed class KeyboardCapture : IDisposable
     }
 
     public void SetHotkey(Hotkey hotkey) => hotkey_ = hotkey;
+    // Null: no such hotkey.
+    public void SetMouseVrHotkey(Hotkey? hotkey) => mouseVrHotkey_ = hotkey;
+
+    // A hotkey works with capture on or off and never reaches either side:
+    // its press raises `pressed` once, its release is swallowed too.
+    bool TakeHotkey(Hotkey hotkey, ref bool held, bool up, Action? pressed)
+    {
+        if (!up && (held || hotkey.Matches(modifiers_)))
+        {
+            if (!held)
+            {
+                held = true;
+                ui_.Post(_ => pressed?.Invoke(), null);
+            }
+            return true;
+        }
+        if (up && held)
+        {
+            held = false;
+            return true;
+        }
+        return false;
+    }
 
     // Turning capture off leaves keys the Frame owns to finish there: their
     // releases still go to the Frame, which also gets a release-all first.
@@ -171,23 +198,15 @@ sealed class KeyboardCapture : IDisposable
             }
         }
 
-        // The hotkey toggles capture and never reaches either side.
-        if (key.vkCode == hotkey_.Vk)
+        // The hotkeys toggle capture and Mouse in VR.
+        if (key.vkCode == hotkey_.Vk && TakeHotkey(hotkey_, ref hotkeyHeld_, up, HotkeyPressed))
         {
-            if (!up && (hotkeyHeld_ || hotkey_.Matches(modifiers_)))
-            {
-                if (!hotkeyHeld_)
-                {
-                    hotkeyHeld_ = true;
-                    ui_.Post(_ => HotkeyPressed?.Invoke(), null);
-                }
-                return 1;
-            }
-            if (up && hotkeyHeld_)
-            {
-                hotkeyHeld_ = false;
-                return 1;
-            }
+            return 1;
+        }
+        if (mouseVrHotkey_ is { } mouseVr && key.vkCode == mouseVr.Vk &&
+            TakeHotkey(mouseVr, ref mouseVrHeld_, up, MouseVrHotkeyPressed))
+        {
+            return 1;
         }
 
         // The keyboard driver's own fake Shift around navigation keys, and the

@@ -58,8 +58,7 @@ bool LaserMouse::available() {
     return true;
 }
 
-LaserMouse::LaserMouse(PointerCheck is_pointer, PointerHand pointer_hand)
-    : is_pointer_(std::move(is_pointer)), pointer_hand_(std::move(pointer_hand)) {
+LaserMouse::LaserMouse(PointerCheck is_pointer) : is_pointer_(std::move(is_pointer)) {
     fd_ = connect_to(socket_path());
     if (fd_ < 0) {
         throw std::runtime_error("no laser driver at " + socket_path() + ": " + std::strerror(errno));
@@ -97,14 +96,8 @@ bool LaserMouse::command(const std::string& line) {
 
 void LaserMouse::show() {
     if (!shown_) {
-        // The other hand than the pointer's: SteamVR moves the pointer to a
-        // hand whose trigger is pressed only when that is not the hand
-        // holding it (for that one a press is a click).
-        const std::string held = pointer_hand_ ? pointer_hand_() : "";
-        command(held == "right" ? "hand left" : "hand right");
         shown_ = command("show 1") && command("center");
-        // SteamVR gives the hand over a few frames later: a press before
-        // that would go to a hand-less controller.
+        // SteamVR sees the controller connected a few frames later.
         next_check_ = seconds_now() + 0.2;
     }
 }
@@ -118,12 +111,11 @@ void LaserMouse::move(int dx, int dy) {
     take_pointer();
 }
 
-// The laser takes the right hand when shown, but SteamVR's dashboard keeps
-// its pointer on the hand that had it until a trigger on another hand is
-// pressed: that press only moves the pointer, it clicks nothing. So while
-// shown and not the pointer, the laser presses its trigger at most once a
-// second, and before a left-button press;
-// with no answer from SteamVR it never does.
+// SteamVR's dashboard keeps its pointer on the controller that had it until
+// another one asks for it. The laser asks with "take", a button bound only
+// to switchlaserhand, so it never clicks: at most once a second while shown
+// and not the pointer, and before a left-button press. With no answer from
+// SteamVR it never asks.
 void LaserMouse::take_pointer() {
     if (!is_pointer_ || !shown_ || !held_.empty()) {
         return;
@@ -143,12 +135,22 @@ void LaserMouse::take_pointer() {
     if (pointer == false && now >= next_tap_) {
         std::cerr << "framebridge-agent: laser takes the pointer\n";
         next_tap_ = now + 1; // SteamVR answers the next check before it has switched
-        command("trigger 1");
-        command("trigger 0");
+        command("take");
     }
 }
 
-void LaserMouse::wheel(int, int) {} // no scrolling through the laser yet
+// Whole notches go to the driver; the rest of a high-resolution step waits.
+void LaserMouse::wheel(int vertical, int) {
+    if (!shown_) {
+        return;
+    }
+    wheel_rest_ += vertical;
+    const int notches = wheel_rest_ / 120;
+    if (notches != 0) {
+        wheel_rest_ -= notches * 120;
+        command("scroll " + std::to_string(notches));
+    }
+}
 
 bool LaserMouse::button(std::uint16_t code, bool down) {
     if (code < first_button || code > last_button) {
@@ -165,15 +167,22 @@ bool LaserMouse::button(std::uint16_t code, bool down) {
         take_pointer();
     }
     down ? (void)held_.insert(code) : (void)held_.erase(code);
-    if (code == first_button) { // BTN_LEFT: the trigger
-        command(down ? "trigger 1" : "trigger 0");
+    const char* name = code == first_button       ? "trigger" // BTN_LEFT
+                       : code == first_button + 1 ? "right"   // BTN_RIGHT
+                       : code == first_button + 2 ? "middle"  // BTN_MIDDLE
+                                                  : nullptr;
+    if (name) {
+        command(std::string(name) + (down ? " 1" : " 0"));
     }
     return true;
 }
 
 void LaserMouse::release_all() {
     held_.clear();
+    wheel_rest_ = 0;
     command("trigger 0");
+    command("right 0");
+    command("middle 0");
     if (shown_) {
         command("show 0");
         shown_ = false;

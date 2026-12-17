@@ -168,6 +168,7 @@ sealed class AgentLink : IDisposable
             outgoing_.TryAdd(Protocol.SettingsFrame(new[]
             {
                 new KeyValuePair<string, string>("clipboard", Settings.ModeName(settings.Clipboard)),
+                new KeyValuePair<string, string>("mouse", Settings.MouseName(settings.MouseInVr)),
             }));
             Connected?.Invoke();
 

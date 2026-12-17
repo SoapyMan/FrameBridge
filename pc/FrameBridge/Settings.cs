@@ -29,6 +29,13 @@ sealed class Settings
     // Multiplies mouse movement sent to the Frame, whose compositor adds its
     // own acceleration to Windows'.
     public double MouseSensitivity { get; set; } = 1.0;
+    // The mouse aims a laser at the SteamVR dashboard and overlays, where
+    // FrameBridge's SteamVR driver is installed; off, it moves the system
+    // pointer as without the driver.
+    public bool MouseInVr { get; set; } = true;
+    // Turns Mouse in VR on and off, capturing or not; empty for none.
+    public string MouseVrHotkey { get; set; } = "Ctrl+Alt+F11";
+    public static string MouseName(bool inVr) => inVr ? "laser" : "pointer";
     public AutoCaptureMode AutoCapture { get; set; } = AutoCaptureMode.ExceptStream;
     // Switches language while capturing, through the layouts installed in
     // Windows: alt+shift, ctrl+shift, win+space, ctrl+space or none.

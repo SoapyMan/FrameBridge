@@ -41,6 +41,7 @@ $steps = @(
     'nice -n 19 ionice -c3 cmake --build build -j1 >> build.log || { cat build.log; exit 1; }',
     "mkdir -p $target/bin/linuxarm64",
     "install -m 644 driver/framebridge/driver.vrdrivermanifest $target/",
+    "rm -rf $target/resources && cp -r driver/framebridge/resources $target/",
     # A new file renamed over the old one: a vrserver still holding the old
     # module keeps its copy.
     "install -m 755 build/driver_framebridge.so $target/bin/linuxarm64/driver_framebridge.so.new",

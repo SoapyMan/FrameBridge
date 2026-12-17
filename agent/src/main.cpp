@@ -198,29 +198,28 @@ int main(int argc, char** argv) {
         auto* vr = watch.get();
         auto make_laser = [vr] {
             framebridge::LaserMouse::PointerCheck check;
-            framebridge::LaserMouse::PointerHand hand;
             if (vr) {
                 check = [vr] { return vr->is_dashboard_pointer(framebridge::LaserMouse::serial); };
-                hand = [vr] { return vr->pointer_hand(); };
             }
-            return std::make_unique<framebridge::LaserMouse>(std::move(check), std::move(hand));
+            return std::make_unique<framebridge::LaserMouse>(std::move(check));
         };
         framebridge::Session::MouseFactory pointer;
         if (mouse == "auto") {
-            // The laser while FrameBridge's SteamVR driver listens, decided
-            // anew for each session's first mouse frame; else the system pointer.
-            pointer = [make_laser]() -> std::unique_ptr<framebridge::MouseSink> {
-                if (framebridge::LaserMouse::available()) {
+            // The laser while the PC wants it and FrameBridge's SteamVR
+            // driver listens, decided anew whenever the session makes its
+            // mouse; else the system pointer.
+            pointer = [make_laser](bool laser) -> std::unique_ptr<framebridge::MouseSink> {
+                if (laser && framebridge::LaserMouse::available()) {
                     return make_laser();
                 }
                 return std::make_unique<framebridge::UInputMouse>();
             };
         } else if (mouse == "laser") {
-            pointer = [make_laser] { return make_laser(); };
+            pointer = [make_laser](bool) { return make_laser(); };
         } else if (mouse == "uinput") {
-            pointer = [] { return std::make_unique<framebridge::UInputMouse>(); };
+            pointer = [](bool) { return std::make_unique<framebridge::UInputMouse>(); };
         } else if (mouse == "none") {
-            pointer = [] { return std::make_unique<framebridge::NullMouse>(); };
+            pointer = [](bool) { return std::make_unique<framebridge::NullMouse>(); };
         } else {
             usage();
             return 64;

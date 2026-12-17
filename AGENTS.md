@@ -24,8 +24,10 @@ commit, with the same structure, links and language switcher, and name interface
 - The agent changes nothing persistent on the Frame: no services, no Steam or
   SteamVR files. The X layout it sets goes back when the session ends.
 - The driver is registered only by `driver/deploy.ps1 -Register` (the user's
-  `openvrpaths.vrpath`, through `vrpathreg`) and never patches SteamVR. While
-  hidden it holds no hand, so the real controllers keep theirs.
+  `openvrpaths.vrpath`, through `vrpathreg`) and never patches SteamVR. Its
+  controller is a treadmill (set in Activate, never a hand), so the real
+  controllers keep both hands; it takes the dashboard pointer only through
+  its `a` button, bound to switchlaserhand alone.
 - Full Keyboard for Steam Frame is watched only through public OpenVR (its
   overlay `org.framekeyboard.panel`); FrameBridge doesn't depend on it.
 - Vendored code keeps its pinned revision and license (`third_party/`).

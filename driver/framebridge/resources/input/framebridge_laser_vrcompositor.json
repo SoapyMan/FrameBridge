@@ -1,0 +1,37 @@
+{
+	"action_manifest_version": 0,
+	"app_key": "openvr.component.vrcompositor",
+	"category": "steamvr_input",
+	"controller_type": "framebridge_laser",
+	"description": "The PC's mouse as the dashboard's laser mouse: trigger, b and x click, a takes the pointer, the joystick scrolls.",
+	"name": "FrameBridge mouse laser: dashboard laser mouse",
+	"options": {},
+	"simulated_actions": [],
+	"bindings": {
+		"/actions/lasermouse": {
+			"poses": [
+				{ "output": "/actions/lasermouse/in/Pointer", "path": "/user/treadmill/pose/raw" }
+			],
+			"sources": [
+				{ "path": "/user/treadmill/input/trigger", "mode": "button", "inputs": { "click": { "output": "/actions/lasermouse/in/leftclick" } } },
+				{ "path": "/user/treadmill/input/b", "mode": "button", "inputs": { "click": { "output": "/actions/lasermouse/in/rightclick" } } },
+				{ "path": "/user/treadmill/input/x", "mode": "button", "inputs": { "click": { "output": "/actions/lasermouse/in/middleclick" } } }
+			]
+		},
+		"/actions/lasermouse_secondary": {
+			"sources": [
+				{ "path": "/user/treadmill/input/a", "mode": "button", "inputs": { "click": { "output": "/actions/lasermouse_secondary/in/switchlaserhand" } } }
+			]
+		},
+		"/actions/scroll_discrete": {
+			"sources": [
+				{ "path": "/user/treadmill/input/joystick", "mode": "scroll", "parameters": { "scroll_mode": "discrete" }, "inputs": { "scroll": { "output": "/actions/scroll_discrete/in/scroll" } } }
+			]
+		},
+		"/actions/scroll_smooth": {
+			"sources": [
+				{ "path": "/user/treadmill/input/joystick", "mode": "scroll", "parameters": { "scroll_mode": "smooth" }, "inputs": { "scroll": { "output": "/actions/scroll_smooth/in/scroll" } } }
+			]
+		}
+	}
+}

@@ -13,6 +13,7 @@ sealed class TrayApp : ApplicationContext
     readonly KeyboardCapture capture_;
     readonly MouseCapture mouse_;
     ToolStripMenuItem mouseItem_ = new();
+    ToolStripMenuItem mouseVrItem_ = new();
     readonly ClipboardSync clipboard_;
     readonly NotifyIcon tray_;
     readonly SynchronizationContext ui_;
@@ -55,6 +56,8 @@ sealed class TrayApp : ApplicationContext
         mouse_.Wheel += (v, h) => link_.Send(Protocol.PairFrame(Protocol.MouseWheel, v, h));
         mouse_.Button += (button, down) => link_.Send(Protocol.ButtonFrame(button, down));
         capture_.HotkeyPressed += () => SetCapture(!capture_.Capturing);
+        capture_.SetMouseVrHotkey(ParseMouseVrHotkey());
+        capture_.MouseVrHotkeyPressed += () => SetMouseInVr(!settings_.MouseInVr);
         capture_.SetLanguageHotkey(settings_.LanguageHotkey);
         capture_.LanguageSwitched += NextLayout;
         link_.PanelReceived += panel => ui_.Post(_ => OnPanel(panel), null);
@@ -78,6 +81,23 @@ sealed class TrayApp : ApplicationContext
         if (string.IsNullOrWhiteSpace(settings_.Host))
         {
             ui_.Post(_ => AskAddress(), null); // first start: nowhere to connect yet
+        }
+    }
+
+    Hotkey? ParseMouseVrHotkey()
+    {
+        if (string.IsNullOrWhiteSpace(settings_.MouseVrHotkey))
+        {
+            return null;
+        }
+        try
+        {
+            return Hotkey.Parse(settings_.MouseVrHotkey);
+        }
+        catch (FormatException error)
+        {
+            Log.Write("bad MouseVrHotkey, none: " + error.Message);
+            return null;
         }
     }
 
@@ -105,6 +125,7 @@ sealed class TrayApp : ApplicationContext
         statusItem_ = new ToolStripMenuItem { Enabled = false };
         captureItem_ = new ToolStripMenuItem();
         mouseItem_ = new ToolStripMenuItem(Ui.T("menu.mouse"));
+        mouseVrItem_ = new ToolStripMenuItem(Ui.T("menu.mouse_vr")) { ShortcutKeyDisplayString = settings_.MouseVrHotkey };
         autostartItem_ = new ToolStripMenuItem(Ui.T("menu.autostart"));
         syncLayoutItem_ = new ToolStripMenuItem(Ui.T("menu.layout.sync"));
         var menu = new ContextMenuStrip();
@@ -137,6 +158,8 @@ sealed class TrayApp : ApplicationContext
         });
         mouseItem_.Click += (_, _) => SetMouseCapture(!settings_.CaptureMouse);
         menu.Items.Add(mouseItem_);
+        mouseVrItem_.Click += (_, _) => SetMouseInVr(!settings_.MouseInVr);
+        menu.Items.Add(mouseVrItem_);
         menu.Items.Add(clipboard);
 
         var indicator = new ToolStripMenuItem(Ui.T("menu.indicator"));
@@ -239,6 +262,18 @@ sealed class TrayApp : ApplicationContext
         {
             Process.Start(new ProcessStartInfo("notepad.exe", "\"" + path + "\"") { UseShellExecute = false });
         }
+    }
+
+    void SetMouseInVr(bool on)
+    {
+        settings_.MouseInVr = on;
+        settings_.Save();
+        Log.Write(on ? "mouse in VR on" : "mouse in VR off");
+        link_.Send(Protocol.SettingsFrame(new[]
+        {
+            new KeyValuePair<string, string>("mouse", Settings.MouseName(on)),
+        }));
+        UpdateUi();
     }
 
     void SetClipboardMode(ClipboardMode mode)
@@ -501,6 +536,7 @@ sealed class TrayApp : ApplicationContext
             item.Checked = settings_.CaptureIndicator == mode;
         }
         mouseItem_.Checked = settings_.CaptureMouse;
+        mouseVrItem_.Checked = settings_.MouseInVr;
         foreach (var (mode, item) in autoItems_)
         {
             item.Checked = settings_.AutoCapture == mode;

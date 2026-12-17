@@ -3,6 +3,7 @@
   "menu.capture.start": "Печатать во Frame",
   "menu.capture.stop": "Вернуть клавиатуру ПК",
   "menu.mouse": "Захватывать и мышь",
+  "menu.mouse_vr": "Мышь в VR",
   "menu.clipboard": "Буфер обмена",
   "menu.clipboard.off": "Не синхронизировать",
   "menu.clipboard.to_frame": "Только ПК → Frame",
