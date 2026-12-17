@@ -188,7 +188,10 @@ std::optional<VrKeyboard::State> VrKeyboard::poll(double now) {
         next_worn_check_ = now + 0.25;
         const int level = system_of(system_)->GetTrackedDeviceActivityLevel(vr::k_unTrackedDeviceIndex_Hmd);
         activity_ = level;
-        const bool worn = level != vr::k_EDeviceActivityLevel_Standby;
+        // On the Frame, taking the headset off reads Idle at once and
+        // Standby about 5 s later; only user interaction means it is on.
+        const bool worn = level == vr::k_EDeviceActivityLevel_UserInteraction ||
+                          level == vr::k_EDeviceActivityLevel_UserInteraction_Timeout;
         if (worn_ != worn) {
             worn_ = worn;
             worn_changed_ = true;

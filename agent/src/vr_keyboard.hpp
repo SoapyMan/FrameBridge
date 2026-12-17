@@ -31,8 +31,8 @@ class VrKeyboard {
     // Reads pending events; never blocks. The new state when it changed.
     std::optional<State> poll(double now);
     const State& state() const { return state_; }
-    // Whether the headset is on: SteamVR's activity level for it, as Full
-    // Keyboard reads it (anything but standby). Empty until known.
+    // Whether the headset is on: SteamVR's activity level for it shows user
+    // interaction (Idle and Standby mean it is off). Empty until known.
     std::optional<bool> worn() const { return worn_; }
     // The headset's change since the last call, if any.
     std::optional<bool> take_worn_change();
