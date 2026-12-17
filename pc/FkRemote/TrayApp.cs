@@ -1,0 +1,253 @@
+using System.Diagnostics;
+using System.Drawing.Drawing2D;
+using Microsoft.Win32;
+
+namespace FkRemote;
+
+// The tray icon and its menu: the whole user interface. Grey: no Frame;
+// blue: connected; orange: capturing (keys go to the Frame).
+sealed class TrayApp : ApplicationContext
+{
+    readonly Settings settings_;
+    readonly AgentLink link_;
+    readonly KeyboardCapture capture_;
+    readonly ClipboardSync clipboard_;
+    readonly NotifyIcon tray_;
+    readonly SynchronizationContext ui_;
+    readonly Icon offline_ = MakeIcon(Color.FromArgb(128, 128, 128));
+    readonly Icon online_ = MakeIcon(Color.FromArgb(40, 120, 220));
+    readonly Icon capturing_ = MakeIcon(Color.FromArgb(240, 130, 20));
+    readonly ToolStripMenuItem statusItem_ = new() { Enabled = false };
+    readonly ToolStripMenuItem captureItem_ = new();
+    readonly ToolStripMenuItem autostartItem_ = new("Запускать вместе с Windows");
+    readonly Dictionary<ClipboardMode, ToolStripMenuItem> clipboardItems_ = new();
+    ulong clipboardSeq_;
+    string agentStatus_ = "";
+
+    public TrayApp()
+    {
+        ui_ = SynchronizationContext.Current as WindowsFormsSynchronizationContext
+              ?? throw new InvalidOperationException("TrayApp needs the UI thread's context");
+        settings_ = Settings.Load();
+        link_ = new AgentLink(() => settings_);
+        capture_ = new KeyboardCapture(ParseHotkey()) { IncludeMedia = !settings_.KeepMediaKeysOnPc };
+        clipboard_ = new ClipboardSync(text => link_.Send(Protocol.ClipboardFrame(++clipboardSeq_, text)))
+        {
+            Mode = settings_.Clipboard,
+        };
+
+        capture_.Key += (code, down) => link_.Send(Protocol.KeyFrame(code, down));
+        capture_.HotkeyPressed += () => SetCapture(!capture_.Capturing);
+        link_.StateChanged += state => ui_.Post(_ => OnLinkState(state), null);
+        link_.StatusReceived += text => ui_.Post(_ => { agentStatus_ = text; UpdateUi(); }, null);
+        link_.ClipboardReceived += text => ui_.Post(_ => clipboard_.FromFrame(text), null);
+        SystemEvents.SessionSwitch += (_, _) => ui_.Post(_ => SetCapture(false), null);
+
+        tray_ = new NotifyIcon { Icon = offline_, Visible = true, ContextMenuStrip = BuildMenu() };
+        tray_.MouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                SetCapture(!capture_.Capturing);
+            }
+        };
+        UpdateUi();
+        link_.Start();
+    }
+
+    Hotkey ParseHotkey()
+    {
+        try
+        {
+            return Hotkey.Parse(settings_.CaptureHotkey);
+        }
+        catch (Exception error) when (error is FormatException or ArgumentException)
+        {
+            Log.Write("bad CaptureHotkey, using Ctrl+Alt+F12: " + error.Message);
+            return Hotkey.Parse("Ctrl+Alt+F12");
+        }
+    }
+
+    ContextMenuStrip BuildMenu()
+    {
+        var menu = new ContextMenuStrip();
+        menu.Items.Add(statusItem_);
+        menu.Items.Add(new ToolStripSeparator());
+        captureItem_.Click += (_, _) => SetCapture(!capture_.Capturing);
+        menu.Items.Add(captureItem_);
+
+        var clipboard = new ToolStripMenuItem("Буфер обмена");
+        foreach (var (mode, label) in new[]
+                 {
+                     (ClipboardMode.Off, "Не синхронизировать"),
+                     (ClipboardMode.ToFrame, "Только ПК → Frame"),
+                     (ClipboardMode.ToPc, "Только Frame → ПК"),
+                     (ClipboardMode.Both, "В обе стороны"),
+                 })
+        {
+            var item = new ToolStripMenuItem(label);
+            item.Click += (_, _) => SetClipboardMode(mode);
+            clipboardItems_[mode] = item;
+            clipboard.DropDownItems.Add(item);
+        }
+        clipboard.DropDownItems.Add(new ToolStripSeparator());
+        clipboard.DropDownItems.Add("Отправить буфер ПК на Frame сейчас", null, (_, _) =>
+        {
+            if (link_.State == LinkState.Connected && settings_.Clipboard is ClipboardMode.ToFrame or ClipboardMode.Both)
+            {
+                clipboard_.SendCurrent(true);
+            }
+        });
+        menu.Items.Add(clipboard);
+
+        autostartItem_.Click += (_, _) => Autostart.Set(!Autostart.Enabled);
+        menu.Items.Add(autostartItem_);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Переподключиться", null, (_, _) => link_.Reconnect());
+        menu.Items.Add("Открыть настройки…", null, (_, _) => Open(Settings.FilePath));
+        menu.Items.Add("Открыть журнал…", null, (_, _) => Open(Log.Path_));
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Выход", null, (_, _) => ExitThread());
+        menu.Opening += (_, _) => UpdateUi();
+        return menu;
+    }
+
+    static void Open(string path)
+    {
+        if (File.Exists(path))
+        {
+            Process.Start(new ProcessStartInfo("notepad.exe", "\"" + path + "\"") { UseShellExecute = false });
+        }
+    }
+
+    void SetClipboardMode(ClipboardMode mode)
+    {
+        settings_.Clipboard = mode;
+        settings_.Save();
+        clipboard_.Mode = mode;
+        link_.Send(Protocol.SettingsFrame(new[]
+        {
+            new KeyValuePair<string, string>("clipboard", Settings.ModeName(mode)),
+        }));
+        UpdateUi();
+    }
+
+    void SetCapture(bool on)
+    {
+        if (on && link_.State != LinkState.Connected)
+        {
+            tray_.ShowBalloonTip(2000, "FK Remote", "Нет связи с Frame — захват не включён.", ToolTipIcon.Warning);
+            return;
+        }
+        if (on == capture_.Capturing)
+        {
+            return;
+        }
+        capture_.SetCapturing(on);
+        link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));
+        Log.Write(on ? "capture on" : "capture off");
+        UpdateUi();
+    }
+
+    void OnLinkState(LinkState state)
+    {
+        if (state != LinkState.Connected)
+        {
+            capture_.SetCapturing(false); // never swallow keys that go nowhere
+            agentStatus_ = "";
+        }
+        UpdateUi();
+    }
+
+    void UpdateUi()
+    {
+        var connected = link_.State == LinkState.Connected;
+        var hotkey = settings_.CaptureHotkey;
+        tray_.Icon = capture_.Capturing ? capturing_ : connected ? online_ : offline_;
+        var state = link_.State switch
+        {
+            LinkState.Connected => "Frame подключён",
+            LinkState.Connecting => "Подключение к Frame…",
+            _ => "Frame не найден, повтор…",
+        };
+        statusItem_.Text = agentStatus_.Length > 0 ? state + " (" + agentStatus_ + ")" : state;
+        captureItem_.Text = (capture_.Capturing ? "Вернуть клавиатуру ПК" : "Печатать во Frame") + "\t" + hotkey;
+        captureItem_.Checked = capture_.Capturing;
+        captureItem_.Enabled = connected || capture_.Capturing;
+        foreach (var (mode, item) in clipboardItems_)
+        {
+            item.Checked = settings_.Clipboard == mode;
+        }
+        autostartItem_.Checked = Autostart.Enabled;
+        var tip = capture_.Capturing ? "FK Remote: клавиатура печатает во Frame" : "FK Remote: " + state;
+        tray_.Text = tip.Length > 63 ? tip[..63] : tip;
+    }
+
+    static Icon MakeIcon(Color color)
+    {
+        using var bitmap = new Bitmap(32, 32);
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using var body = new SolidBrush(color);
+            using var path = new GraphicsPath();
+            path.AddArc(1, 7, 8, 8, 180, 90);
+            path.AddArc(23, 7, 8, 8, 270, 90);
+            path.AddArc(23, 19, 8, 8, 0, 90);
+            path.AddArc(1, 19, 8, 8, 90, 90);
+            path.CloseFigure();
+            g.FillPath(body, path);
+            using var key = new SolidBrush(Color.White);
+            for (var row = 0; row < 2; ++row)
+            {
+                for (var column = 0; column < 5; ++column)
+                {
+                    g.FillRectangle(key, 4 + column * 5, 10 + row * 5, 3, 3);
+                }
+            }
+            g.FillRectangle(key, 8, 21, 16, 3);
+        }
+        return Icon.FromHandle(bitmap.GetHicon());
+    }
+
+    protected override void ExitThreadCore()
+    {
+        capture_.SetCapturing(false);
+        link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));
+        tray_.Visible = false;
+        capture_.Dispose();
+        clipboard_.Dispose();
+        link_.Dispose();
+        tray_.Dispose();
+        base.ExitThreadCore();
+    }
+}
+
+// HKCU\...\Run: starts the helper at sign-in, no administrator rights needed.
+static class Autostart
+{
+    const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string Name = "FkRemote";
+
+    public static bool Enabled
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(Key);
+            return key?.GetValue(Name) is string;
+        }
+    }
+
+    public static void Set(bool on)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(Key);
+        if (on)
+        {
+            key.SetValue(Name, "\"" + Environment.ProcessPath + "\"");
+        }
+        else
+        {
+            key.DeleteValue(Name, false);
+        }
+    }
+}

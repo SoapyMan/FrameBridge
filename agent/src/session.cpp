@@ -1,0 +1,250 @@
+#include "session.hpp"
+
+#include "fkremote_protocol.h"
+#include "version.hpp"
+
+#include <cerrno>
+#include <chrono>
+#include <iostream>
+#include <poll.h>
+#include <sstream>
+#include <unistd.h>
+#include <vector>
+
+namespace fkremote {
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+double seconds_since(Clock::time_point then) {
+    return std::chrono::duration<double>(Clock::now() - then).count();
+}
+
+const char* mode_name(ClipboardMode mode) {
+    switch (mode) {
+    case ClipboardMode::ToFrame:
+        return "to-frame";
+    case ClipboardMode::ToPc:
+        return "to-pc";
+    case ClipboardMode::Both:
+        return "both";
+    default:
+        return "off";
+    }
+}
+
+} // namespace
+
+Session::Session(int in, int out, KeySink& keys, Clipboard* clipboard)
+    : in_(in), out_(out), keys_(keys), clipboard_(clipboard) {}
+
+bool Session::write_all(const void* data, std::size_t size) {
+    const auto* bytes = static_cast<const char*>(data);
+    while (size > 0) {
+        const auto written = ::write(out_, bytes, size);
+        if (written < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return false;
+        }
+        bytes += written;
+        size -= static_cast<std::size_t>(written);
+    }
+    return true;
+}
+
+bool Session::send(unsigned type, const void* payload, std::uint32_t length) {
+    unsigned char header[FKR_HEADER_SIZE];
+    fkr_header(header, static_cast<std::uint8_t>(type), length);
+    return write_all(header, sizeof header) && (length == 0 || write_all(payload, length));
+}
+
+bool Session::status(int level, const std::string& text) {
+    std::string payload(1, static_cast<char>(level));
+    payload += text;
+    return send(FKR_STATUS, payload.data(), static_cast<std::uint32_t>(payload.size()));
+}
+
+// The client speaks first: one line, "FKREMOTE 2". Read byte by byte so no
+// frame bytes that follow it are consumed here.
+bool Session::handshake() {
+    std::string line;
+    const auto started = Clock::now();
+    while (line.size() < FKR_MAX_LINE) {
+        pollfd descriptor{in_, POLLIN, 0};
+        const int remaining = static_cast<int>(10000 - seconds_since(started) * 1000);
+        if (remaining <= 0 || ::poll(&descriptor, 1, remaining) <= 0) {
+            return false;
+        }
+        char c{};
+        if (::read(in_, &c, 1) != 1) {
+            return false;
+        }
+        line += c;
+        if (c == '\n') {
+            break;
+        }
+    }
+    if (line != FKR_HELLO) {
+        write_all("ERR version\n", 12);
+        return false;
+    }
+    std::ostringstream reply;
+    reply << "OK " << FKR_VERSION << " fk-remote-agent " << agent_version << " keys=" << keys_.name()
+          << " clipboard=" << (clipboard_ ? "x11" : "off") << '\n';
+    const auto text = reply.str();
+    return write_all(text.data(), text.size());
+}
+
+void Session::apply_settings(const std::string& lines) {
+    std::istringstream stream(lines);
+    std::string line;
+    while (std::getline(stream, line)) {
+        const auto equals = line.find('=');
+        if (equals == std::string::npos) {
+            continue;
+        }
+        const auto key = line.substr(0, equals);
+        const auto value = line.substr(equals + 1);
+        if (key == "clipboard") {
+            mode_ = value == "to-frame" ? ClipboardMode::ToFrame
+                    : value == "to-pc"  ? ClipboardMode::ToPc
+                    : value == "both"   ? ClipboardMode::Both
+                                        : ClipboardMode::Off;
+            if (clipboard_) {
+                clipboard_->set_watch(mode_ == ClipboardMode::ToPc || mode_ == ClipboardMode::Both);
+            }
+            std::cerr << "fk-remote-agent: clipboard " << mode_name(mode_) << '\n';
+        }
+    }
+}
+
+bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_t length) {
+    switch (type) {
+    case FKR_KEY:
+        if (length >= 3) {
+            keys_.key(fkr_get_u16(payload), payload[2] != 0);
+        }
+        return true;
+    case FKR_RELEASE_ALL:
+        keys_.release_all();
+        return true;
+    case FKR_CLIPBOARD:
+        if (length >= 8 && clipboard_ &&
+            (mode_ == ClipboardMode::ToFrame || mode_ == ClipboardMode::Both)) {
+            clipboard_->set(std::string(reinterpret_cast<const char*>(payload) + 8, length - 8));
+        }
+        return true;
+    case FKR_SETTINGS:
+        apply_settings(std::string(reinterpret_cast<const char*>(payload), length));
+        return true;
+    default:
+        return true; // heartbeats and unknown types: only proof of life
+    }
+}
+
+int Session::run() {
+    if (!handshake()) {
+        std::cerr << "fk-remote-agent: no valid handshake\n";
+        return 2;
+    }
+    std::cerr << "fk-remote-agent: connected, keys go to " << keys_.name() << '\n';
+    status(0, "keys: " + keys_.name() + "; clipboard: " +
+                  (clipboard_ ? clipboard_->describe() : std::string("off")));
+
+    std::vector<unsigned char> payload(FKR_MAX_PAYLOAD);
+    fkr_decoder decoder{};
+    fkr_decoder_init(&decoder, payload.data());
+    std::vector<unsigned char> buffer(64 * 1024);
+    auto last_received = Clock::now();
+    auto last_sent = Clock::now();
+    auto last_maintain = Clock::now();
+    bool quiet = false; // keys were released for silence; nothing more to do until data arrives
+    std::string described = clipboard_ ? clipboard_->describe() : "";
+
+    for (;;) {
+        std::vector<pollfd> descriptors{{in_, POLLIN, 0}};
+        if (clipboard_) {
+            for (const int fd : clipboard_->fds()) {
+                descriptors.push_back({fd, POLLIN, 0});
+            }
+        }
+        const int ready = ::poll(descriptors.data(), descriptors.size(), 100);
+        if (ready < 0 && errno != EINTR) {
+            keys_.release_all();
+            return 1;
+        }
+        if (descriptors[0].revents & (POLLIN | POLLHUP | POLLERR)) {
+            const auto got = ::read(in_, buffer.data(), buffer.size());
+            if (got == 0) {
+                keys_.release_all();
+                std::cerr << "fk-remote-agent: peer closed\n";
+                return 0;
+            }
+            if (got < 0 && errno != EINTR && errno != EAGAIN) {
+                keys_.release_all();
+                return 1;
+            }
+            if (got > 0) {
+                last_received = Clock::now();
+                quiet = false;
+                std::size_t at = 0;
+                while (at < static_cast<std::size_t>(got)) {
+                    std::size_t used = 0;
+                    std::uint8_t type = 0;
+                    const std::uint8_t* frame = nullptr;
+                    std::uint32_t length = 0;
+                    const auto result = fkr_decode(&decoder, buffer.data() + at,
+                                                   static_cast<std::size_t>(got) - at, &used, &type,
+                                                   &frame, &length);
+                    at += used;
+                    if (result == FKR_ERROR) {
+                        keys_.release_all();
+                        status(2, "oversized frame");
+                        return 1;
+                    }
+                    if (result == FKR_FRAME) {
+                        dispatch(type, frame, length);
+                    }
+                }
+            }
+        }
+        if (clipboard_) {
+            clipboard_->process();
+            if (auto text = clipboard_->take_change();
+                text && (mode_ == ClipboardMode::ToPc || mode_ == ClipboardMode::Both)) {
+                std::string frame(8, '\0');
+                fkr_put_u64(reinterpret_cast<std::uint8_t*>(frame.data()), ++clipboard_seq_);
+                frame += *text;
+                if (!send(FKR_CLIPBOARD, frame.data(), static_cast<std::uint32_t>(frame.size()))) {
+                    keys_.release_all();
+                    return 1;
+                }
+                last_sent = Clock::now();
+            }
+            if (seconds_since(last_maintain) > 2) {
+                clipboard_->maintain();
+                last_maintain = Clock::now();
+                if (const auto now = clipboard_->describe(); now != described) {
+                    described = now;
+                    status(0, "clipboard: " + now);
+                }
+            }
+        }
+        if (!quiet && seconds_since(last_received) * 1000 > FKR_TIMEOUT_MS) {
+            keys_.release_all(); // the PC went quiet: nothing may stay held
+            quiet = true;
+            std::cerr << "fk-remote-agent: peer silent, keys released\n";
+        }
+        if (seconds_since(last_sent) * 1000 >= FKR_HEARTBEAT_MS) {
+            if (!send(FKR_HEARTBEAT, nullptr, 0)) {
+                keys_.release_all();
+                return 1;
+            }
+            last_sent = Clock::now();
+        }
+    }
+}
+
+} // namespace fkremote

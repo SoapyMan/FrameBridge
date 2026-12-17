@@ -1,0 +1,42 @@
+# FK Remote protocol, version 2
+
+A byte stream between a client (the PC helper) and a server (the Frame agent, or a keyboard that embeds `remote/protocol/fkremote_protocol.{h,c}`). The transport is any reliable ordered stream; FK Remote uses the stdin/stdout of `ssh -T host fk-remote-agent`, so there is no listening port.
+
+## Handshake
+
+1. Client sends the line `FKREMOTE 2\n`.
+2. Server answers one line: `OK 2 <name> <version> [key=value ...]\n`, for example `OK 2 fk-remote-agent 0.1.0 keys=uinput clipboard=x11`, or `ERR <code>\n` and closes.
+
+Lines are at most 256 bytes. Everything after the handshake is frames.
+
+## Frames
+
+```
+u8  type
+u32 payload length, little endian, at most 1 MiB + 64
+    payload
+```
+
+A frame longer than the limit is a fatal error: the receiver closes the stream.
+
+| Type | Name | Direction | Payload |
+|---|---|---|---|
+| 1 | KEY | client → server | `u16` Linux evdev key code (LE), `u8` value: 0 release, 1 press |
+| 2 | HEARTBEAT | both | empty |
+| 3 | RELEASE_ALL | client → server | empty |
+| 10 | CLIPBOARD | both | `u64` sequence (LE), then UTF-8 text, no terminator |
+| 12 | SETTINGS | client → server | UTF-8 `key=value\n` lines |
+| 20 | PANEL | server → client | `u8` shown, `u8` target, `u8` typing possible, UTF-8 language short name (reserved for stage 2) |
+| 30 | STATUS | server → client | `u8` level (0 info, 1 warning, 2 error), UTF-8 text |
+
+Receivers ignore unknown types and unknown settings keys.
+
+## Rules
+
+- **Keys** are evdev codes (`KEY_A` = 30, `KEY_LEFTSHIFT` = 42 ...), never Windows scan codes or virtual keys and never a keyboard's logical key IDs. The client sends no auto-repeat: the server, or the compositor behind it, repeats held keys.
+- **Liveness:** each side sends something at least every 500 ms (a HEARTBEAT when idle). A server that hears nothing for 2.5 s releases every key the client holds and keeps the session; a client that hears nothing for 2.5 s drops the link and reconnects.
+- **Release paths:** the server releases every held key on RELEASE_ALL, on silence, on end of stream and on exit. The client sends RELEASE_ALL whenever it stops capturing.
+- **Clipboard:** sent only in the directions the client's `clipboard` setting allows (`off`, `to-frame`, `to-pc`, `both`; default `off`). With `to-pc`/`both` off the server does not read the clipboard at all. Neither side sends back text it just received. Contents are never logged.
+- **Settings** known in version 2: `clipboard`.
+- **PANEL targets:** 0 none, 1 local window, 2 Steam field, 3 Steam stream, 4 Moonlight.
+- STATUS text never contains typed keys or clipboard contents.

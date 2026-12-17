@@ -1,0 +1,95 @@
+using System.Buffers.Binary;
+using System.Text;
+
+namespace FkRemote;
+
+// FK Remote wire protocol v2 (remote/docs/protocol.md, remote/protocol/fkremote_protocol.h).
+static class Protocol
+{
+    public const string Hello = "FKREMOTE 2\n";
+    public const int HeaderSize = 5;
+    public const int MaxPayload = 1024 * 1024 + 64;
+    public const int MaxClipboardBytes = 1024 * 1024;
+    public const int HeartbeatMs = 500;
+    public const int TimeoutMs = 2500;
+
+    public const byte Key = 1;
+    public const byte Heartbeat = 2;
+    public const byte ReleaseAll = 3;
+    public const byte Clipboard = 10;
+    public const byte Settings = 12;
+    public const byte Panel = 20;
+    public const byte Status = 30;
+
+    public static byte[] Frame(byte type, ReadOnlySpan<byte> payload)
+    {
+        var frame = new byte[HeaderSize + payload.Length];
+        frame[0] = type;
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(1), (uint)payload.Length);
+        payload.CopyTo(frame.AsSpan(HeaderSize));
+        return frame;
+    }
+
+    public static byte[] KeyFrame(ushort evdevCode, bool down)
+    {
+        Span<byte> payload = stackalloc byte[3];
+        BinaryPrimitives.WriteUInt16LittleEndian(payload, evdevCode);
+        payload[2] = down ? (byte)1 : (byte)0;
+        return Frame(Key, payload);
+    }
+
+    public static byte[] ClipboardFrame(ulong seq, string text)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        var payload = new byte[8 + bytes.Length];
+        BinaryPrimitives.WriteUInt64LittleEndian(payload, seq);
+        bytes.CopyTo(payload, 8);
+        return Frame(Clipboard, payload);
+    }
+
+    public static byte[] SettingsFrame(IEnumerable<KeyValuePair<string, string>> values)
+    {
+        var text = new StringBuilder();
+        foreach (var (key, value) in values)
+        {
+            text.Append(key).Append('=').Append(value).Append('\n');
+        }
+        return Frame(Settings, Encoding.UTF8.GetBytes(text.ToString()));
+    }
+
+    // Reads one frame; null at end of stream. Throws on an oversized frame.
+    public static (byte Type, byte[] Payload)? Read(Stream stream)
+    {
+        var header = new byte[HeaderSize];
+        if (!ReadExactly(stream, header))
+        {
+            return null;
+        }
+        var length = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(1));
+        if (length > MaxPayload)
+        {
+            throw new InvalidDataException("oversized frame");
+        }
+        var payload = new byte[length];
+        if (!ReadExactly(stream, payload))
+        {
+            return null;
+        }
+        return (header[0], payload);
+    }
+
+    static bool ReadExactly(Stream stream, byte[] buffer)
+    {
+        var have = 0;
+        while (have < buffer.Length)
+        {
+            var got = stream.Read(buffer, have, buffer.Length - have);
+            if (got <= 0)
+            {
+                return false;
+            }
+            have += got;
+        }
+        return true;
+    }
+}

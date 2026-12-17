@@ -1,0 +1,109 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace FkRemote;
+
+enum ClipboardMode { Off, ToFrame, ToPc, Both }
+
+// %APPDATA%\FkRemote\settings.json. Holds no secrets: ssh authenticates with
+// the user's own key, as configured for OpenSSH.
+sealed class Settings
+{
+    public string Host { get; set; } = "192.168.1.195";
+    public string User { get; set; } = "steamos";
+    public int Port { get; set; } = 22;
+    // Empty: OpenSSH's default keys and ~/.ssh/config.
+    public string IdentityFile { get; set; } = "";
+    public string SshPath { get; set; } = DefaultSsh();
+    public string AgentCommand { get; set; } = "~/.local/bin/fk-remote-agent";
+    public ClipboardMode Clipboard { get; set; } = ClipboardMode.Off;
+    // Turns capture on and off: while on, every physical key goes to the Frame.
+    public string CaptureHotkey { get; set; } = "Ctrl+Alt+F12";
+    // Volume and media keys keep working on the PC even while capturing.
+    public bool KeepMediaKeysOnPc { get; set; } = true;
+
+    [JsonIgnore]
+    public static string Folder => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FkRemote");
+    [JsonIgnore]
+    public static string FilePath => Path.Combine(Folder, "settings.json");
+
+    static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    static string DefaultSsh()
+    {
+        var system = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
+                                  "OpenSSH", "ssh.exe");
+        return File.Exists(system) ? system : "ssh";
+    }
+
+    public static Settings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+            {
+                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Options)
+                       ?? new Settings();
+            }
+        }
+        catch (Exception error)
+        {
+            Log.Write("settings.json unreadable, using defaults: " + error.Message);
+        }
+        var settings = new Settings();
+        settings.Save();
+        return settings;
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(Folder);
+        var temporary = FilePath + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(this, Options));
+        File.Move(temporary, FilePath, true);
+    }
+
+    public static string ModeName(ClipboardMode mode) => mode switch
+    {
+        ClipboardMode.ToFrame => "to-frame",
+        ClipboardMode.ToPc => "to-pc",
+        ClipboardMode.Both => "both",
+        _ => "off",
+    };
+}
+
+// %LOCALAPPDATA%\FkRemote\fk-remote.log: connection events only, never keys
+// or clipboard contents.
+static class Log
+{
+    static readonly object Gate = new();
+    static readonly string FilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FkRemote",
+        "fk-remote.log");
+
+    public static string Path_ => FilePath;
+
+    public static void Write(string line)
+    {
+        lock (Gate)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+                if (File.Exists(FilePath) && new FileInfo(FilePath).Length > 512 * 1024)
+                {
+                    File.Move(FilePath, FilePath + ".old", true);
+                }
+                File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {line}\n");
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+}

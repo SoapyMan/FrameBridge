@@ -1,0 +1,275 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text;
+
+namespace FkRemote;
+
+enum LinkState { Disconnected, Connecting, Connected }
+
+// Keeps one ssh session to fk-remote-agent on the Frame, reconnecting with a
+// growing pause while the Frame sleeps or is away. The agent's stdin/stdout
+// carry protocol frames; its stderr goes to the log. Events are raised on
+// background threads.
+sealed class AgentLink : IDisposable
+{
+    readonly Func<Settings> settings_;
+    readonly BlockingCollection<byte[]> outgoing_ = new(4096);
+    readonly CancellationTokenSource stop_ = new();
+    readonly Thread thread_;
+    Process? process_;
+    volatile LinkState state_ = LinkState.Disconnected;
+    long lastReceived_;
+
+    public event Action<LinkState>? StateChanged;
+    public event Action<string>? StatusReceived;
+    public event Action<string>? ClipboardReceived;
+    public event Action? Connected;
+
+    public LinkState State => state_;
+    public string AgentInfo { get; private set; } = "";
+
+    public AgentLink(Func<Settings> settings)
+    {
+        settings_ = settings;
+        thread_ = new Thread(Run) { IsBackground = true, Name = "agent link" };
+    }
+
+    // Separate from the constructor, so handlers are attached before any event.
+    public void Start() => thread_.Start();
+
+    // Drops the frame instead of blocking when the link is down or backed up:
+    // keys sent into a dead link would arrive late and out of context.
+    public void Send(byte[] frame)
+    {
+        if (state_ == LinkState.Connected)
+        {
+            outgoing_.TryAdd(frame);
+        }
+    }
+
+    // Ends the current session; the loop connects again at once.
+    public void Reconnect()
+    {
+        try
+        {
+            process_?.Kill(true);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    void SetState(LinkState state)
+    {
+        if (state_ != state)
+        {
+            state_ = state;
+            StateChanged?.Invoke(state);
+        }
+    }
+
+    void Run()
+    {
+        var pause = TimeSpan.FromSeconds(2);
+        while (!stop_.IsCancellationRequested)
+        {
+            var ran = TimeSpan.Zero;
+            try
+            {
+                var started = Stopwatch.StartNew();
+                Session();
+                ran = started.Elapsed;
+            }
+            catch (Exception error)
+            {
+                Log.Write("link: " + error.Message);
+            }
+            SetState(LinkState.Disconnected);
+            while (outgoing_.TryTake(out _))
+            {
+            }
+            // A session that lasted a while was a real one: retry quickly.
+            pause = ran > TimeSpan.FromSeconds(30) ? TimeSpan.FromSeconds(2)
+                                                   : TimeSpan.FromSeconds(Math.Min(30, pause.TotalSeconds * 2));
+            stop_.Token.WaitHandle.WaitOne(pause);
+        }
+    }
+
+    static string Quote(string argument) =>
+        argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0
+            ? argument
+            : "\"" + argument.Replace("\"", "\\\"") + "\"";
+
+    void Session()
+    {
+        var settings = settings_();
+        SetState(LinkState.Connecting);
+        var arguments = new List<string>
+        {
+            "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
+            "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3",
+            "-p", settings.Port.ToString(),
+        };
+        if (!string.IsNullOrWhiteSpace(settings.IdentityFile))
+        {
+            arguments.Add("-i");
+            arguments.Add(settings.IdentityFile);
+        }
+        arguments.Add($"{settings.User}@{settings.Host}");
+        arguments.Add(settings.AgentCommand);
+        var info = new ProcessStartInfo(settings.SshPath, string.Join(' ', arguments.Select(Quote)))
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        using var process = Process.Start(info) ?? throw new InvalidOperationException("ssh did not start");
+        process_ = process;
+        process.ErrorDataReceived += (_, line) =>
+        {
+            if (!string.IsNullOrEmpty(line.Data))
+            {
+                Log.Write("agent: " + line.Data);
+            }
+        };
+        process.BeginErrorReadLine();
+        var input = process.StandardInput.BaseStream;
+        var output = process.StandardOutput.BaseStream;
+        try
+        {
+            var hello = Encoding.ASCII.GetBytes(Protocol.Hello);
+            input.Write(hello);
+            input.Flush();
+            var line = ReadLine(output);
+            if (line == null || !line.StartsWith("OK 2 "))
+            {
+                Log.Write("link: no agent at " + settings.Host + (line != null ? ": " + line : ""));
+                return;
+            }
+            AgentInfo = line[5..];
+            Log.Write("link: connected, " + AgentInfo);
+            Interlocked.Exchange(ref lastReceived_, Environment.TickCount64);
+            SetState(LinkState.Connected);
+            outgoing_.TryAdd(Protocol.SettingsFrame(new[]
+            {
+                new KeyValuePair<string, string>("clipboard", Settings.ModeName(settings.Clipboard)),
+            }));
+            Connected?.Invoke();
+
+            using var done = CancellationTokenSource.CreateLinkedTokenSource(stop_.Token);
+            var writer = new Thread(() => Write(input, done.Token)) { IsBackground = true, Name = "agent writer" };
+            writer.Start();
+            var watchdog = new Thread(() =>
+            {
+                // A Frame that went to sleep keeps the TCP link open but silent.
+                while (!done.IsCancellationRequested)
+                {
+                    done.Token.WaitHandle.WaitOne(500);
+                    if (Environment.TickCount64 - Interlocked.Read(ref lastReceived_) > Protocol.TimeoutMs)
+                    {
+                        Log.Write("link: agent silent, reconnecting");
+                        Reconnect();
+                        return;
+                    }
+                }
+            }) { IsBackground = true, Name = "agent watchdog" };
+            watchdog.Start();
+            try
+            {
+                while (Protocol.Read(output) is { } frame)
+                {
+                    Interlocked.Exchange(ref lastReceived_, Environment.TickCount64);
+                    Dispatch(frame.Type, frame.Payload);
+                }
+            }
+            finally
+            {
+                done.Cancel();
+                writer.Join(1000);
+            }
+            Log.Write("link: closed");
+        }
+        finally
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(true);
+                }
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            process_ = null;
+        }
+    }
+
+    void Dispatch(byte type, byte[] payload)
+    {
+        switch (type)
+        {
+        case Protocol.Status when payload.Length >= 1:
+            var text = Encoding.UTF8.GetString(payload, 1, payload.Length - 1);
+            Log.Write("agent status: " + text);
+            StatusReceived?.Invoke(text);
+            break;
+        case Protocol.Clipboard when payload.Length >= 8:
+            ClipboardReceived?.Invoke(Encoding.UTF8.GetString(payload, 8, payload.Length - 8));
+            break;
+        }
+    }
+
+    void Write(Stream input, CancellationToken token)
+    {
+        var heartbeat = Protocol.Frame(Protocol.Heartbeat, ReadOnlySpan<byte>.Empty);
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                if (!outgoing_.TryTake(out var frame, Protocol.HeartbeatMs, token))
+                {
+                    frame = heartbeat;
+                }
+                input.Write(frame);
+                // Every key goes out at once; the batching ssh does is enough.
+                input.Flush();
+            }
+        }
+        catch (Exception error) when (error is IOException or OperationCanceledException or ObjectDisposedException)
+        {
+        }
+    }
+
+    static string? ReadLine(Stream stream)
+    {
+        var bytes = new List<byte>();
+        while (bytes.Count < 256)
+        {
+            var value = stream.ReadByte();
+            if (value < 0)
+            {
+                return null;
+            }
+            if (value == '\n')
+            {
+                return Encoding.UTF8.GetString(bytes.ToArray());
+            }
+            bytes.Add((byte)value);
+        }
+        return null;
+    }
+
+    public void Dispose()
+    {
+        stop_.Cancel();
+        Reconnect();
+        if (thread_.IsAlive)
+        {
+            thread_.Join(2000);
+        }
+    }
+}

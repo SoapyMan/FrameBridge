@@ -1,0 +1,200 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
+namespace FkRemote;
+
+// A low-level keyboard hook that, while capture is on, takes every physical
+// key away from Windows and hands it to the Frame as an evdev code.
+//
+// Ownership is decided per key at its press: a key pressed while capturing
+// belongs to the Frame until it is released, a key pressed before belongs to
+// Windows, so neither side ever sees a release without its press (Ctrl held
+// for the capture hotkey still comes up in Windows). Injected input, such as
+// keys a streaming host types on this PC for the Frame, is never captured, so
+// nothing can loop back. The callback only queues; it never blocks.
+sealed class KeyboardCapture : IDisposable
+{
+    const int WH_KEYBOARD_LL = 13;
+    const int LLKHF_EXTENDED = 0x01, LLKHF_INJECTED = 0x10, LLKHF_UP = 0x80;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct KBDLLHOOKSTRUCT
+    {
+        public int vkCode, scanCode, flags, time;
+        public IntPtr dwExtraInfo;
+    }
+
+    delegate IntPtr HookProc(int code, IntPtr message, IntPtr data);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern IntPtr SetWindowsHookEx(int id, HookProc proc, IntPtr module, uint thread);
+    [DllImport("user32.dll")]
+    static extern bool UnhookWindowsHookEx(IntPtr hook);
+    [DllImport("user32.dll")]
+    static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr message, IntPtr data);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr GetModuleHandle(string? name);
+
+    enum Owner { Pc, Frame }
+
+    readonly HookProc proc_; // kept alive for as long as the hook exists
+    readonly IntPtr hook_;
+    readonly Dictionary<int, (Owner Owner, ushort Code)> held_ = new();
+    readonly HashSet<int> modifiers_ = new(); // physical modifier VKs held
+    readonly SynchronizationContext ui_;
+    Hotkey hotkey_;
+    bool hotkeyHeld_;
+
+    public bool Capturing { get; private set; }
+    public bool IncludeMedia { get; set; }
+    // Raised from the hook: queue it and return.
+    public event Action<ushort, bool>? Key;
+    // Raised on the UI thread when the hotkey is pressed.
+    public event Action? HotkeyPressed;
+
+    public KeyboardCapture(Hotkey hotkey)
+    {
+        hotkey_ = hotkey;
+        ui_ = SynchronizationContext.Current ?? throw new InvalidOperationException("needs the UI thread");
+        proc_ = Callback;
+        hook_ = SetWindowsHookEx(WH_KEYBOARD_LL, proc_, GetModuleHandle(null), 0);
+        if (hook_ == IntPtr.Zero)
+        {
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "SetWindowsHookEx");
+        }
+    }
+
+    public void SetHotkey(Hotkey hotkey) => hotkey_ = hotkey;
+
+    // Turning capture off leaves keys the Frame owns to finish there: their
+    // releases still go to the Frame, which also gets a release-all first.
+    public void SetCapturing(bool on) => Capturing = on;
+
+    IntPtr Callback(int code, IntPtr message, IntPtr data)
+    {
+        if (code < 0)
+        {
+            return CallNextHookEx(hook_, code, message, data);
+        }
+        var key = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(data);
+        if ((key.flags & LLKHF_INJECTED) != 0)
+        {
+            return CallNextHookEx(hook_, code, message, data);
+        }
+        var up = (key.flags & LLKHF_UP) != 0;
+        var extended = (key.flags & LLKHF_EXTENDED) != 0;
+        if (Hotkey.IsModifier(key.vkCode))
+        {
+            if (up)
+            {
+                modifiers_.Remove(key.vkCode);
+            }
+            else
+            {
+                modifiers_.Add(key.vkCode);
+            }
+        }
+
+        // The hotkey toggles capture and never reaches either side.
+        if (key.vkCode == hotkey_.Vk)
+        {
+            if (!up && (hotkeyHeld_ || hotkey_.Matches(modifiers_)))
+            {
+                if (!hotkeyHeld_)
+                {
+                    hotkeyHeld_ = true;
+                    ui_.Post(_ => HotkeyPressed?.Invoke(), null);
+                }
+                return 1;
+            }
+            if (up && hotkeyHeld_)
+            {
+                hotkeyHeld_ = false;
+                return 1;
+            }
+        }
+
+        // The keyboard driver's own fake Shift around navigation keys, and the
+        // Ctrl Windows adds to AltGr, are not keys.
+        var scan = key.scanCode & 0xFF;
+        if ((key.scanCode & 0x200) != 0 || (extended && scan is 0x2A or 0x36))
+        {
+            return Capturing ? 1 : CallNextHookEx(hook_, code, message, data);
+        }
+
+        var id = scan | (extended ? 0x100 : 0) | (key.vkCode << 16);
+        if (!up)
+        {
+            if (held_.TryGetValue(id, out var holder))
+            {
+                // Windows' own auto-repeat: the Frame repeats by itself.
+                return holder.Owner == Owner.Frame ? 1 : CallNextHookEx(hook_, code, message, data);
+            }
+            var evdev = ScanCodes.ToEvdev(scan, extended, key.vkCode, IncludeMedia);
+            if (Capturing && evdev != 0)
+            {
+                held_[id] = (Owner.Frame, evdev);
+                Key?.Invoke(evdev, true);
+                return 1;
+            }
+            held_[id] = (Owner.Pc, 0);
+            return CallNextHookEx(hook_, code, message, data);
+        }
+        if (held_.Remove(id, out var released) && released.Owner == Owner.Frame)
+        {
+            Key?.Invoke(released.Code, false);
+            return 1;
+        }
+        return CallNextHookEx(hook_, code, message, data);
+    }
+
+    public void Dispose() => UnhookWindowsHookEx(hook_);
+}
+
+// "Ctrl+Alt+F12": modifiers (Ctrl, Alt, Shift, Win) and one key named as in
+// System.Windows.Forms.Keys.
+readonly record struct Hotkey(bool Ctrl, bool Alt, bool Shift, bool Win, int Vk)
+{
+    const int LShift = 0xA0, RShift = 0xA1, LCtrl = 0xA2, RCtrl = 0xA3, LAlt = 0xA4, RAlt = 0xA5,
+              LWin = 0x5B, RWin = 0x5C;
+
+    public static bool IsModifier(int vk) => vk is >= LShift and <= RAlt or LWin or RWin;
+
+    public bool Matches(HashSet<int> held) =>
+        Ctrl == (held.Contains(LCtrl) || held.Contains(RCtrl)) &&
+        Alt == (held.Contains(LAlt) || held.Contains(RAlt)) &&
+        Shift == (held.Contains(LShift) || held.Contains(RShift)) &&
+        Win == (held.Contains(LWin) || held.Contains(RWin));
+
+    public static Hotkey Parse(string text)
+    {
+        bool ctrl = false, alt = false, shift = false, win = false;
+        int vk = 0;
+        foreach (var raw in text.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            switch (raw.ToLowerInvariant())
+            {
+            case "ctrl" or "control":
+                ctrl = true;
+                break;
+            case "alt":
+                alt = true;
+                break;
+            case "shift":
+                shift = true;
+                break;
+            case "win" or "super":
+                win = true;
+                break;
+            default:
+                vk = (int)Enum.Parse<Keys>(raw, true);
+                break;
+            }
+        }
+        if (vk == 0)
+        {
+            throw new FormatException("the hotkey needs a key besides modifiers: " + text);
+        }
+        return new Hotkey(ctrl, alt, shift, win, vk);
+    }
+}

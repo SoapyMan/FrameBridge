@@ -1,0 +1,4 @@
+pc/**/bin/
+pc/**/obj/
+agent/build/
+__pycache__/
