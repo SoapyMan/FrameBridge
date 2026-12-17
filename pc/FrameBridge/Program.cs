@@ -27,7 +27,6 @@ static class Program
         // Events from the link and the hook are posted to this thread.
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         Log.Write("FrameBridge started");
-        Autostart.MigrateFromFkRemote();
         Application.Run(new TrayApp());
         Log.Write("FrameBridge stopped");
     }

@@ -79,7 +79,7 @@ Follow the procedure above without narrating it; the user expects every step to 
 
 ```
 - agent: add XkbLayout, the PC's layout on the Frame's X servers
-- pc: rename FkRemote -> FrameBridge
+- pc: rename AgentLink -> FrameLink
 - protocol: add FBR_HEADSET
 - docs: describe the layout setting
 ```

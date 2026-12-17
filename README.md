@@ -4,9 +4,7 @@
 
 Type on the Frame with the PC's physical keyboard, use the PC's mouse there and sync the clipboard between the PC and the Frame. Everything goes through your own SSH key: no port is opened on the Frame and no password is stored anywhere.
 
-Keys reach the Frame through a virtual keyboard (uinput), so every shortcut such as Ctrl+A works. The language follows the Windows layout: while capturing, the agent sets the same layout on the Frame's X servers, and Alt+Shift cycles through the languages installed in Windows. When the headset comes off, keyboard and mouse go back to the PC. When a keyboard opens on the Frame (SteamVR's stock keyboard or the Full Keyboard panel), the helper captures the PC's keyboard by itself and lets it go when that keyboard closes. Full Keyboard stays unmodified: the agent watches it through the public OpenVR API. The original research and design are in [docs/research.ru.md](docs/research.ru.md) (Russian).
-
-The project grew out of FK Remote, an add-on to a fork of [Full Keyboard for Steam Frame](https://github.com/SoapyMan/steam-frame-full-keyboard), and keeps its commit history. It doesn't depend on Full Keyboard. Typing through Full Keyboard's language engine was tried and dropped: each key waited for the previous one to be delivered, input lagged and shortcuts didn't work. Gamescope's text input channel doesn't fit either: there can be only one input method, and Full Keyboard holds it.
+Keys reach the Frame through a virtual keyboard (uinput), so every shortcut such as Ctrl+A works. The language follows the Windows layout: while capturing, the agent sets the same layout on the Frame's X servers, and Alt+Shift cycles through the languages installed in Windows. When the headset comes off, keyboard and mouse go back to the PC. When a keyboard opens on the Frame (SteamVR's stock keyboard or the Full Keyboard panel), the helper captures the PC's keyboard by itself and lets it go when that keyboard closes. Full Keyboard stays unmodified: the agent watches it through the public OpenVR API.
 
 ## What's inside
 
@@ -16,7 +14,7 @@ The project grew out of FK Remote, an add-on to a fork of [Full Keyboard for Ste
               X layout (setxkbmap), keyboard and headset through OpenVR, session over stdio
   pc/         FrameBridge for Windows: tray icon, keyboard and mouse capture, clipboard, ssh
   tools/      agent_probe.py: checks the agent from the PC, types nothing
-  docs/       protocol.md (wire format), research.ru.md (research and design)
+  docs/       protocol.md (wire format), commit_messages.md (commit rules)
   third_party/openvr/  OpenVR 2.15.6 header and its license (BSD); SteamVR supplies the library
 ```
 
@@ -88,14 +86,6 @@ Connection log: `%LOCALAPPDATA%\FrameBridge\framebridge.log`. It holds neither t
 ### Interface language
 
 The helper's menu, banner and notifications come in English and Russian. By default the language follows Windows; change it with "Interface language" in the menu. The strings are in `pc/FrameBridge/Languages/<tag>.json`: flat JSON of key → text, where `language.name` is the language's own name. To add a language without rebuilding, put such a file into `%APPDATA%\FrameBridge\languages` (for example `de.json`) and restart the helper. A key missing from a translation shows in English. A file named after a built-in language adds to and overrides its strings.
-
-### Moving from FK Remote
-
-On its first start FrameBridge carries over the settings from `%APPDATA%\FkRemote\settings.json` (replacing the old agent command `fk-remote-agent` with the new one) and the autostart entry. It leaves the old folders alone. Install the agent on the Frame again with `deploy.ps1` and remove the old one:
-
-```powershell
-ssh steamos@<frame-ip> rm ~/.local/bin/fk-remote-agent
-```
 
 ## Usage
 

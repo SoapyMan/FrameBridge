@@ -64,31 +64,8 @@ sealed class Settings
         return File.Exists(system) ? system : "ssh";
     }
 
-    // FrameBridge was FK Remote: its settings carry over once, the old
-    // agent's name replaced by the new one. The old folder stays.
-    static void MigrateFromFkRemote()
-    {
-        var old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                               "FkRemote", "settings.json");
-        if (File.Exists(FilePath) || !File.Exists(old))
-        {
-            return;
-        }
-        try
-        {
-            Directory.CreateDirectory(Folder);
-            File.WriteAllText(FilePath, File.ReadAllText(old).Replace("fk-remote-agent", "framebridge-agent"));
-            Log.Write("settings carried over from FK Remote");
-        }
-        catch (Exception error)
-        {
-            Log.Write("FK Remote settings not carried over: " + error.Message);
-        }
-    }
-
     public static Settings Load()
     {
-        MigrateFromFkRemote();
         try
         {
             if (File.Exists(FilePath))

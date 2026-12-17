@@ -578,20 +578,6 @@ static class Autostart
         }
     }
 
-    // FK Remote's entry starts an executable that no longer exists here:
-    // it becomes FrameBridge's own.
-    public static void MigrateFromFkRemote()
-    {
-        using var key = Registry.CurrentUser.CreateSubKey(Key);
-        if (key.GetValue("FkRemote") is not string)
-        {
-            return;
-        }
-        key.DeleteValue("FkRemote", false);
-        key.SetValue(Name, "\"" + Environment.ProcessPath + "\"");
-        Log.Write("autostart carried over from FK Remote");
-    }
-
     public static void Set(bool on)
     {
         using var key = Registry.CurrentUser.CreateSubKey(Key);
