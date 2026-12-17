@@ -24,4 +24,13 @@ The README is in Russian; keep it current with every user-visible change.
   overlay `org.framekeyboard.panel`); FrameBridge doesn't depend on it.
 - Vendored code keeps its pinned revision and license (`third_party/`).
 - C++: `.clang-format` if present, comments for non-obvious ownership and
-  cleanup order. Git stays local until the user asks to push.
+  cleanup order.
+
+## Commits
+
+- Commit only when the user asks. Write commit messages following `docs/commit_messages.md`.
+- Before running `git commit`, prepare the commit following "Review before committing" in
+  `docs/commit_messages.md` (check the index, stage only the task files or use
+  `git commit --only` when others have staged files), show the user the file list and the full
+  commit message, and commit only after the user confirms.
+- Git stays local until the user asks to push.
