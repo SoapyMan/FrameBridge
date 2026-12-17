@@ -21,6 +21,10 @@ sealed class Settings
     public string CaptureHotkey { get; set; } = "Ctrl+Alt+F12";
     // Volume and media keys keep working on the PC even while capturing.
     public bool KeepMediaKeysOnPc { get; set; } = true;
+    // How to show that the keyboard types into the Frame: a banner on the
+    // screen, a Windows notification, or nothing but the orange tray icon.
+    public IndicatorMode CaptureIndicator { get; set; } = IndicatorMode.Overlay;
+    public IndicatorPosition IndicatorPosition { get; set; } = IndicatorPosition.TopCenter;
 
     [JsonIgnore]
     public static string Folder => Path.Combine(

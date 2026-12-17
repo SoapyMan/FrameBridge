@@ -21,6 +21,8 @@ sealed class TrayApp : ApplicationContext
     readonly ToolStripMenuItem captureItem_ = new();
     readonly ToolStripMenuItem autostartItem_ = new("Запускать вместе с Windows");
     readonly Dictionary<ClipboardMode, ToolStripMenuItem> clipboardItems_ = new();
+    readonly Dictionary<IndicatorMode, ToolStripMenuItem> indicatorItems_ = new();
+    readonly CaptureIndicator indicator_ = new();
     ulong clipboardSeq_;
     string agentStatus_ = "";
 
@@ -43,6 +45,7 @@ sealed class TrayApp : ApplicationContext
         link_.ClipboardReceived += text => ui_.Post(_ => clipboard_.FromFrame(text), null);
         SystemEvents.SessionSwitch += (_, _) => ui_.Post(_ => SetCapture(false), null);
 
+        indicator_.Position = settings_.IndicatorPosition;
         tray_ = new NotifyIcon { Icon = offline_, Visible = true, ContextMenuStrip = BuildMenu() };
         tray_.MouseClick += (_, e) =>
         {
@@ -100,6 +103,21 @@ sealed class TrayApp : ApplicationContext
         });
         menu.Items.Add(clipboard);
 
+        var indicator = new ToolStripMenuItem("Показывать захват");
+        foreach (var (mode, label) in new[]
+                 {
+                     (IndicatorMode.Overlay, "Окном на экране"),
+                     (IndicatorMode.Notification, "Уведомлением Windows"),
+                     (IndicatorMode.Off, "Только значком в трее"),
+                 })
+        {
+            var item = new ToolStripMenuItem(label);
+            item.Click += (_, _) => SetIndicatorMode(mode);
+            indicatorItems_[mode] = item;
+            indicator.DropDownItems.Add(item);
+        }
+        menu.Items.Add(indicator);
+
         autostartItem_.Click += (_, _) => Autostart.Set(!Autostart.Enabled);
         menu.Items.Add(autostartItem_);
         menu.Items.Add(new ToolStripSeparator());
@@ -132,6 +150,43 @@ sealed class TrayApp : ApplicationContext
         UpdateUi();
     }
 
+    void SetIndicatorMode(IndicatorMode mode)
+    {
+        settings_.CaptureIndicator = mode;
+        settings_.Save();
+        indicator_.Clear();
+        if (capture_.Capturing)
+        {
+            Indicate(true);
+        }
+        UpdateUi();
+    }
+
+    // `lost`: capture ended because the Frame went away, not by request.
+    void Indicate(bool capturing, bool lost = false)
+    {
+        var hotkey = settings_.CaptureHotkey;
+        switch (settings_.CaptureIndicator)
+        {
+        case IndicatorMode.Overlay when capturing:
+            indicator_.ShowCapturing(hotkey);
+            break;
+        case IndicatorMode.Overlay when lost:
+            indicator_.ShowMessage("Связь с Frame потеряна", "Клавиатура снова работает на ПК", 3000, true);
+            break;
+        case IndicatorMode.Overlay:
+            indicator_.ShowMessage("Клавиатура снова на ПК", "Печатать во Frame: " + hotkey, 1500);
+            break;
+        case IndicatorMode.Notification:
+            tray_.ShowBalloonTip(capturing ? 3000 : 1500, "FK Remote",
+                capturing ? "Клавиатура печатает во Frame. Вернуть ПК: " + hotkey
+                : lost ? "Связь с Frame потеряна, клавиатура снова на ПК"
+                       : "Клавиатура снова на ПК",
+                lost ? ToolTipIcon.Warning : ToolTipIcon.Info);
+            break;
+        }
+    }
+
     void SetCapture(bool on)
     {
         if (on && link_.State != LinkState.Connected)
@@ -146,6 +201,7 @@ sealed class TrayApp : ApplicationContext
         capture_.SetCapturing(on);
         link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));
         Log.Write(on ? "capture on" : "capture off");
+        Indicate(on);
         UpdateUi();
     }
 
@@ -153,6 +209,10 @@ sealed class TrayApp : ApplicationContext
     {
         if (state != LinkState.Connected)
         {
+            if (capture_.Capturing)
+            {
+                Indicate(false, lost: true);
+            }
             capture_.SetCapturing(false); // never swallow keys that go nowhere
             agentStatus_ = "";
         }
@@ -177,6 +237,10 @@ sealed class TrayApp : ApplicationContext
         foreach (var (mode, item) in clipboardItems_)
         {
             item.Checked = settings_.Clipboard == mode;
+        }
+        foreach (var (mode, item) in indicatorItems_)
+        {
+            item.Checked = settings_.CaptureIndicator == mode;
         }
         autostartItem_.Checked = Autostart.Enabled;
         var tip = capture_.Capturing ? "FK Remote: клавиатура печатает во Frame" : "FK Remote: " + state;
@@ -215,6 +279,7 @@ sealed class TrayApp : ApplicationContext
         capture_.SetCapturing(false);
         link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));
         tray_.Visible = false;
+        indicator_.Dispose();
         capture_.Dispose();
         clipboard_.Dispose();
         link_.Dispose();
