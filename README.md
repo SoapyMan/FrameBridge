@@ -15,6 +15,7 @@ Keys reach the Frame through a virtual keyboard (uinput), so every shortcut such
   driver/     SteamVR driver for the Frame (recommended): the virtual keyboard and mouse, and a controller
               whose laser the PC's mouse aims
   pc/         FrameBridge for Windows: tray icon, keyboard and mouse capture, clipboard, ssh
+  packaging/  the Frame's AppImage and the PC's installer (build.ps1 in frame/ and windows/), icons
   tools/      agent_probe.py: checks the agent from the PC, types nothing
   docs/       protocol.md (wire format), commit_messages.md (commit rules)
   third_party/openvr/  OpenVR 2.15.6 header and its license (BSD); SteamVR supplies the library
@@ -40,26 +41,29 @@ Modularity:
 
 ## Installation
 
-### 1. The agent on the Frame
+### 1. SSH on the Frame (once)
 
-You need key-based SSH login to the Frame (no password) and PowerShell on the PC. `<frame-ip>` is the Frame's address in your network (Settings → Internet on the Frame, or your router):
+The PC starts the agent on the Frame over SSH, which comes with the Frame's Developer Mode ([Valve's guide](https://partner.steamgames.com/doc/steamhardware/steamframe/setup)):
 
-```powershell
-.\agent\deploy.ps1 -Frame steamos@<frame-ip> -SelfTest
-```
+1. On the Frame: **Steam Settings → System → Enable Developer Mode**.
+2. Then either pair from the PC without a password (step 2, "Pair new host"), or, in the **Developer** section that appears, near the bottom: **Set User Password**, the password of the user `steamos`.
 
-The script copies the agent's sources to a temporary folder on the Frame, builds them there (SteamOS on the Frame already has the compiler and libraries), runs the tests and installs `~/.local/bin/framebridge-agent`. Then the temporary folder is removed. The build runs at idle priority with one job, so VR keeps running smoothly. With `-SelfTest` the agent also creates a virtual keyboard, grabs it exclusively and checks that a key press arrives; nothing is typed into applications.
+The password stays yours: the PC asks for it once, in ssh's own console window, to put its key on the Frame, and then logs in with the key. As the Frame's address, use its host name (**Steam Settings → System → Hostname**, `frame` by default) if your network resolves it, or its IP address from your router.
 
-The agent is not installed as a service and doesn't start by itself. The PC helper starts it for the length of its SSH session.
+### 2. FrameBridge on the PC
 
-### 2. The helper on the PC
+Run `FrameBridge-<version>-setup.exe`. It installs for the current user without administrator rights and needs no .NET runtime; it can also turn on starting at Windows sign-in. FrameBridge reaches the Frame with Windows' own OpenSSH client; when it's missing, the installer offers to add it (Windows asks for administrator rights).
 
-```powershell
-dotnet build .\pc\FrameBridge -c Release
-.\pc\FrameBridge\bin\Release\net8.0-windows\FrameBridge.exe
-```
+At the first start "Set up the Frame…" opens (later it's in the tray menu; the helper also offers it when the Frame refuses the key, lacks FrameBridge or has an older one). The window shows four steps with their state: the SSH client in Windows, key login to the Frame, FrameBridge on the Frame (version and driver) and the connection (and whether SteamVR has loaded the driver). Enter the address and press "Set up": it does only what is missing. "Reinstall on the Frame" installs again, "Check" checks again. The helper:
 
-It needs the .NET 8 Desktop Runtime. The helper lives in the tray and reconnects by itself while the Frame sleeps or is out of reach. Starting at Windows sign-in is a menu item ("Start with Windows", the `HKCU\...\Run` key).
+- "Find" next to the address looks for Frames in Developer Mode on the local network (Valve's devkit service `_steamos-devkit._tcp` over mDNS) and fills in the address and user; it runs by itself while no address is set;
+- checks the login by key; when it fails, makes a key of its own (`%USERPROFILE%\.ssh\framebridge_rsa`) and puts it on the Frame without a password: on the Frame open **Steam Settings → Developer → Pair new host** and approve the request from `framebridge@<your PC>` there. Valve's devkit service then turns SSH on and adds the key. When that service doesn't answer, a console window opens instead where ssh asks for the Frame's password once to add the key to `~/.ssh/authorized_keys`;
+- copies the Frame package to the Frame, installs `~/.local/bin/framebridge-agent` and the SteamVR driver into `~/.local/share/framebridge`, registers the driver (`vrpathreg adddriver`; nothing in SteamVR's or Steam's own folders changes) and deletes the package;
+- reconnects and shows whether the connection works.
+
+Restart SteamVR on the Frame so it loads the driver. SteamVR's compositor reads keyboards and mice only when it starts. Without the driver the agent makes its own virtual devices on every connection, and a connection that comes after SteamVR has started (a reconnect, the PC waking up) types nowhere until SteamVR restarts. The driver makes the keyboard and mouse when SteamVR starts and keeps them while it runs; the agent types through it. It also lets the mouse aim a laser at the SteamVR dashboard and overlays, as a controller does.
+
+The agent is not a service and doesn't start by itself: the helper starts it for the length of its SSH session. The helper lives in the tray and reconnects by itself while the Frame sleeps or is out of reach.
 
 Settings are in `%APPDATA%\FrameBridge\settings.json` ("Open settings…" in the menu):
 
@@ -86,15 +90,28 @@ Restart the helper after editing the file.
 
 Connection log: `%LOCALAPPDATA%\FrameBridge\framebridge.log`. It holds neither typed keys nor clipboard contents.
 
-### 3. The SteamVR driver (recommended)
+### 3. On the Frame alone (optional)
 
-SteamVR's compositor reads keyboards and mice only when it starts. Without the driver the agent makes its own virtual devices on every connection, and a connection that comes after SteamVR has started (a reconnect, the PC waking up) types nowhere until SteamVR restarts. The driver makes the keyboard and mouse when SteamVR starts and keeps them while it runs; the agent types through it. It also lets the mouse aim a laser at the SteamVR dashboard and overlays, as a controller does:
+`FrameBridge-<version>-aarch64.AppImage` (the PC installer keeps it in its `frame` folder) installs the same agent and driver from the Frame itself. Opened on the Frame's desktop it shows what is installed, offers "Install or update" and "Remove", and shows the Frame's address; when SSH is off, it points to Developer Mode or turns sshd on from Konsole. In a terminal: `--install`, `--uninstall`, `--status`.
+
+### Building from source
+
+The packages (PowerShell on the PC, key login to the Frame; the Frame builds at idle priority with one job, so VR keeps running smoothly, in a temporary folder that is removed afterwards):
 
 ```powershell
-.\driver\deploy.ps1 -Frame steamos@<frame-ip> -Register
+.\packaging\frame\build.ps1 -Frame steamos@<frame-ip>   # dist\FrameBridge-<version>-aarch64.AppImage
+.\packaging\windows\build.ps1                          # dist\FrameBridge-<version>-setup.exe (.NET 8 SDK, Inno Setup 6)
 ```
 
-The script builds the driver on the Frame the same way, installs it into `~/.local/share/framebridge/driver/framebridge` and registers it with SteamVR (`vrpathreg adddriver`; nothing in SteamVR's or Steam's own folders changes). SteamVR loads it on its next start. `-Unregister` takes it away again.
+For development, straight onto the Frame, without packages:
+
+```powershell
+.\agent\deploy.ps1 -Frame steamos@<frame-ip> -SelfTest
+.\driver\deploy.ps1 -Frame steamos@<frame-ip> -Register
+dotnet build .\pc\FrameBridge -c Release
+```
+
+`-SelfTest` also makes the agent create a virtual keyboard, grab it exclusively and check that a key press arrives; nothing is typed into applications. `-Unregister` takes the driver away again. A `dotnet build` helper needs the .NET 8 Desktop Runtime.
 
 ### Interface language
 
@@ -146,9 +163,11 @@ The script starts two agents with `--keys none` (keys go nowhere), sends key pre
 
 ## Uninstalling
 
+On the Frame: open the AppImage and choose "Remove" (or run it with `--uninstall`), or from the source tree:
+
 ```powershell
 ssh steamos@<frame-ip> rm ~/.local/bin/framebridge-agent
 .\driver\deploy.ps1 -Frame steamos@<frame-ip> -Unregister
 ```
 
-On the PC: turn autostart off in the menu, exit the helper and delete `%APPDATA%\FrameBridge` and `%LOCALAPPDATA%\FrameBridge`.
+On the PC: remove FrameBridge in Windows' installed apps; it then asks whether to delete the settings (`%APPDATA%\FrameBridge`) and the log (`%LOCALAPPDATA%\FrameBridge`) too. For a `dotnet build` helper, turn autostart off in the menu, exit it and delete those folders yourself. The key `%USERPROFILE%\.ssh\framebridge_rsa` stays: delete it too, and its line in the Frame's `~/.ssh/authorized_keys`, if you no longer need it.

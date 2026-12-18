@@ -1,0 +1,161 @@
+#!/bin/sh
+# FrameBridge for the Steam Frame. Installs framebridge-agent and the SteamVR
+# driver into the user's home; nothing outside it changes and nothing runs as
+# a service. Opened by itself (Desktop Mode) it walks through SSH and the
+# install with kdialog; the PC helper runs it with --install over SSH.
+#
+#   FrameBridge-*.AppImage [--install | --uninstall | --status | --version]
+set -u
+HERE=${APPDIR:-$(dirname "$(readlink -f "$0")")}
+VERSION=$(cat "$HERE/VERSION")
+BIN="$HOME/.local/bin"
+DATA="$HOME/.local/share/framebridge"
+DRIVER="$DATA/driver/framebridge"
+
+# The messages' language: the first of LC_ALL, LC_MESSAGES and LANG that is
+# set, as gettext picks it; Russian or else English.
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in ru*) RU=1 ;; *) RU= ;; esac
+t() { if [ -n "$RU" ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+# After adddriver, vrpathreg runs xdg-open 'vrmonitor://driverinstalled',
+# which only a running SteamVR answers; elsewhere (Desktop Mode) the desktop
+# shows a file error for it. vrpathreg gets an xdg-open that does nothing.
+vrpathreg() {
+    quiet=$(mktemp -d)
+    printf '#!/bin/sh\nexit 0\n' > "$quiet/xdg-open"
+    chmod 755 "$quiet/xdg-open"
+    PATH="$quiet:$PATH" vrpathreg_tool "$@"
+    result=$?
+    rm -rf "$quiet"
+    return $result
+}
+
+vrpathreg_tool() {
+    for tool in /opt/steamvr/bin/vrpathreg.sh \
+        "$HOME/.local/share/Steam/steamapps/common/SteamVR/bin/vrpathreg.sh"; do
+        if [ -x "$tool" ]; then
+            "$tool" "$@"
+            return
+        fi
+    done
+    echo "$(t 'SteamVR not found: the driver is not registered' 'SteamVR не найден: драйвер не зарегистрирован')" >&2
+    return 1
+}
+
+install_all() {
+    set -e
+    # New files renamed over the old ones: an agent or a vrserver still
+    # running keeps its copy, where writing into it would fail.
+    install -D -m 755 "$HERE/usr/bin/framebridge-agent" "$BIN/framebridge-agent.new"
+    mv -f "$BIN/framebridge-agent.new" "$BIN/framebridge-agent"
+    mkdir -p "$DRIVER/bin/linuxarm64"
+    install -m 644 "$HERE/driver/framebridge/driver.vrdrivermanifest" "$DRIVER/"
+    rm -rf "$DRIVER/resources"
+    cp -r "$HERE/driver/framebridge/resources" "$DRIVER/"
+    install -m 755 "$HERE/driver/framebridge/bin/linuxarm64/driver_framebridge.so" \
+        "$DRIVER/bin/linuxarm64/driver_framebridge.so.new"
+    mv -f "$DRIVER/bin/linuxarm64/driver_framebridge.so.new" "$DRIVER/bin/linuxarm64/driver_framebridge.so"
+    set +e
+    registered=$(t 'registered with SteamVR' 'зарегистрирован в SteamVR')
+    vrpathreg adddriver "$DRIVER" >/dev/null || registered=$(t 'NOT registered' 'НЕ зарегистрирован')
+    echo "FrameBridge $VERSION"
+    echo "  $BIN/framebridge-agent"
+    echo "  $DRIVER ($registered)"
+    echo "$(t 'Restart SteamVR to load the driver.' 'Перезапустите SteamVR, чтобы он загрузил драйвер.')"
+}
+
+uninstall_all() {
+    vrpathreg removedriver "$DRIVER" >/dev/null 2>&1
+    rm -rf "$DATA"
+    rm -f "$BIN/framebridge-agent"
+    echo "$(t 'FrameBridge removed. Restart SteamVR to unload the driver.' 'FrameBridge удалён. Перезапустите SteamVR, чтобы он выгрузил драйвер.')"
+}
+
+addresses() {
+    ip -4 -o addr show scope global 2>/dev/null | awk '{ sub(/\/.*/, "", $4); print $4 }'
+}
+
+status() {
+    echo "FrameBridge $VERSION"
+    if [ -x "$BIN/framebridge-agent" ]; then
+        echo "agent: $("$BIN/framebridge-agent" --version 2>/dev/null)"
+    else
+        echo "agent: -"
+    fi
+    if [ -f "$DRIVER/bin/linuxarm64/driver_framebridge.so" ]; then echo "driver: $DRIVER"; else echo "driver: -"; fi
+    echo "ssh: $(systemctl is-active sshd 2>/dev/null)"
+    echo "address: $(addresses | tr '\n' ' ')"
+}
+
+# --- the wizard -------------------------------------------------------------
+
+TITLE="FrameBridge $VERSION"
+
+ssh_steps() {
+    t "SSH is off on the Frame. The PC reaches the agent through it. It comes with Developer Mode: Steam Settings → System → Enable Developer Mode, then Set User Password in the Developer section.
+
+Or turn it on from here: Konsole opens with a short script that sets a password for $(id -un) with passwd if you want (type it twice; nothing shows while you type) and runs sudo systemctl enable --now sshd.
+
+The password stays yours: FrameBridge never sees or stores it." \
+"На Frame выключен SSH, а ПК запускает агент через него. Он появляется вместе с режимом разработчика: Steam Settings → System → Enable Developer Mode, затем Set User Password в разделе Developer.
+
+Или включите его отсюда: откроется Konsole с коротким скриптом, который при желании задаст пароль для $(id -un) через passwd (введите дважды, при вводе ничего не видно) и выполнит sudo systemctl enable --now sshd.
+
+Пароль остаётся вашим: FrameBridge его не видит и не хранит."
+}
+
+enable_ssh() {
+    script=$(mktemp)
+    cat > "$script" <<SCRIPT
+#!/bin/sh
+echo "$(t 'Set a password for' 'Задать пароль для') $(id -un)? [y/N] "
+read answer
+case "\$answer" in [yYдД]*) passwd ;; esac
+sudo systemctl enable --now sshd && echo && echo "SSH: \$(systemctl is-active sshd)"
+echo
+echo "$(t 'Press Enter to close.' 'Нажмите Enter, чтобы закрыть.')"
+read _
+SCRIPT
+    chmod +x "$script"
+    konsole -e "$script"
+    rm -f "$script"
+}
+
+wizard() {
+    if ! command -v kdialog >/dev/null 2>&1 || [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+        status
+        echo "$(t 'Run with --install to install.' 'Запустите с --install для установки.')"
+        return
+    fi
+    choice=$(kdialog --title "$TITLE" --menu "$(t 'The PC keyboard, mouse and clipboard on the Frame.' 'Клавиатура, мышь и буфер обмена ПК на Frame.')
+
+$(status)" \
+        install "$(t 'Install or update' 'Установить или обновить')" \
+        uninstall "$(t 'Remove' 'Удалить')") || return
+    if [ "$choice" = uninstall ]; then
+        kdialog --title "$TITLE" --msgbox "$(uninstall_all 2>&1)"
+        return
+    fi
+    if ! systemctl is-active --quiet sshd; then
+        if kdialog --title "$TITLE" --yes-label "$(t 'Open Konsole' 'Открыть Konsole')" \
+            --no-label "$(t 'Skip' 'Пропустить')" --yesno "$(ssh_steps)"; then
+            enable_ssh
+        fi
+    fi
+    result=$(install_all 2>&1)
+    kdialog --title "$TITLE" --msgbox "$result
+
+SSH: $(systemctl is-active sshd)
+$(t 'Frame address' 'Адрес Frame'): $(addresses | tr '\n' ' ')
+
+$(t 'On the PC: install FrameBridge and choose "Set up the Frame…" in its tray menu, with this address.' 'На ПК: установите FrameBridge и выберите «Настроить Frame…» в его меню в трее, с этим адресом.')"
+}
+
+case "${1:-}" in
+    --install) install_all ;;
+    --uninstall) uninstall_all ;;
+    --status) status ;;
+    --version) echo "FrameBridge $VERSION" ;;
+    "") wizard ;;
+    *) echo "usage: $0 [--install | --uninstall | --status | --version]" >&2; exit 64 ;;
+esac

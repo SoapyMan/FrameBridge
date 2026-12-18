@@ -63,6 +63,8 @@ sealed class TrayApp : ApplicationContext
         link_.PanelReceived += panel => ui_.Post(_ => OnPanel(panel), null);
         link_.HeadsetReceived += worn => ui_.Post(_ => OnHeadset(worn), null);
         link_.StateChanged += state => ui_.Post(_ => OnLinkState(state), null);
+        link_.SetupNeeded += reason => ui_.Post(_ => OfferSetup(reason == SetupReason.NoAgent ? "offer.no_agent" : "offer.no_login"), null);
+        link_.Connected += () => ui_.Post(_ => CheckAgentVersion(), null);
         link_.StatusReceived += text => ui_.Post(_ => { agentStatus_ = text; UpdateUi(); }, null);
         link_.ClipboardReceived += text => ui_.Post(_ => clipboard_.FromFrame(text), null);
         SystemEvents.SessionSwitch += (_, _) => ui_.Post(_ => SetCapture(false), null);
@@ -80,7 +82,7 @@ sealed class TrayApp : ApplicationContext
         link_.Start();
         if (string.IsNullOrWhiteSpace(settings_.Host))
         {
-            ui_.Post(_ => AskAddress(), null); // first start: nowhere to connect yet
+            ui_.Post(_ => Setup(), null); // first start: nowhere to connect yet
         }
     }
 
@@ -246,6 +248,7 @@ sealed class TrayApp : ApplicationContext
         autostartItem_.Click += (_, _) => Autostart.Set(!Autostart.Enabled);
         menu.Items.Add(autostartItem_);
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(Ui.T("menu.setup"), null, (_, _) => Setup());
         menu.Items.Add(Ui.T("menu.address"), null, (_, _) => AskAddress());
         menu.Items.Add(Ui.T("menu.reconnect"), null, (_, _) => link_.Reconnect());
         menu.Items.Add(Ui.T("menu.settings"), null, (_, _) => Open(Settings.FilePath));
@@ -325,6 +328,51 @@ sealed class TrayApp : ApplicationContext
             }
         }
         UpdateUi();
+    }
+
+    void Setup()
+    {
+        if (setupOpen_)
+        {
+            return;
+        }
+        setupOpen_ = true;
+        using var dialog = new SetupDialog(settings_, link_);
+        dialog.ShowDialog();
+        setupOpen_ = false;
+        if (dialog.Changed)
+        {
+            link_.Reconnect();
+        }
+        UpdateUi();
+    }
+
+    bool setupOpen_;
+    bool setupOffered_; // once per run: a Frame that stays so isn't asked about again
+
+    void OfferSetup(string message)
+    {
+        if (setupOpen_ || setupOffered_)
+        {
+            return;
+        }
+        setupOffered_ = true;
+        if (MessageBox.Show(Ui.T(message), "FrameBridge", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+        {
+            Setup();
+        }
+    }
+
+    // An agent older than the Frame package next to the helper: offer the update.
+    void CheckAgentVersion()
+    {
+        var parts = link_.AgentInfo.Split(' '); // "framebridge-agent 0.6.0 keys=…"
+        var package = SetupDialog.PackageVersion();
+        if (parts.Length >= 2 && parts[0] == "framebridge-agent" && Version.TryParse(parts[1], out var agent) &&
+            package != null && agent < package)
+        {
+            OfferSetup("offer.update");
+        }
     }
 
     void AskAddress()

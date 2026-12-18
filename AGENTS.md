@@ -9,7 +9,7 @@ The README is in English (`README.md`) and Russian (`README.ru.md`): change both
 commit, with the same structure, links and language switcher, and name interface items as
 `pc/FrameBridge/Languages/<tag>.json` names them in that language.
 
-- **Builds on the Frame** (`agent/deploy.ps1`, `driver/deploy.ps1`) run at idle priority with one
+- **Builds on the Frame** (`agent/deploy.ps1`, `driver/deploy.ps1`, `packaging/frame/build.ps1`) run at idle priority with one
   job (`nice -n 19 ionice -c3 ... -j1`): parallel builds starved
   vrcompositor and SteamOS killed it. Tell the user before starting one.
   The sources go to a temporary folder that is removed afterwards; keep no
@@ -24,13 +24,17 @@ commit, with the same structure, links and language switcher, and name interface
   virtual keys.
 - The agent changes nothing persistent on the Frame: no services, no Steam or
   SteamVR files. The X layout it sets goes back when the session ends.
-- The driver is registered only by `driver/deploy.ps1 -Register` (the user's
-  `openvrpaths.vrpath`, through `vrpathreg`) and never patches SteamVR. Its
+- The driver is registered only by `driver/deploy.ps1 -Register` or the AppImage's install
+  (the user's `openvrpaths.vrpath`, through `vrpathreg`) and never patches SteamVR. Its
   controller is a treadmill (set in Activate, never a hand), so the real
   controllers keep both hands; it takes the dashboard pointer only through
   its `a` button, bound to switchlaserhand alone.
 - Full Keyboard for Steam Frame is watched only through public OpenVR (its
   overlay `org.framekeyboard.panel`); FrameBridge doesn't depend on it.
+- Packages: `packaging/frame` makes the AppImage (AppRun installs into the user's home only),
+  `packaging/windows` the per-user Inno Setup installer; both go to `dist/`, which stays out of
+  Git. "Set up the Frame…" lets ssh itself ask for the Frame's password in its own console
+  window: the helper never reads, logs or stores it.
 - Vendored code keeps its pinned revision and license (`third_party/`).
 - C++: `.clang-format` if present, comments for non-obvious ownership and
   cleanup order.

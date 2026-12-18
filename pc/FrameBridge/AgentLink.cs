@@ -25,6 +25,9 @@ sealed class AgentLink : IDisposable
     public event Action<string>? StatusReceived;
     public event Action<string>? ClipboardReceived;
     public event Action? Connected;
+    // ssh got in but found no agent, or the Frame refused the key: setup
+    // would help. Raised from the link's thread.
+    public event Action<SetupReason>? SetupNeeded;
     // Whether a keyboard is open on the Frame (SteamVR's or Full Keyboard's),
     // or None when the agent can't tell or went away.
     public event Action<PanelState>? PanelReceived;
@@ -140,10 +143,13 @@ sealed class AgentLink : IDisposable
         };
         using var process = Process.Start(info) ?? throw new InvalidOperationException("ssh did not start");
         process_ = process;
+        var refused = false;
         process.ErrorDataReceived += (_, line) =>
         {
             if (!string.IsNullOrEmpty(line.Data))
             {
+                // OpenSSH's own message, in English whatever the locale.
+                refused |= line.Data.Contains("Permission denied (");
                 Log.Write("agent: " + line.Data);
             }
         };
@@ -159,6 +165,18 @@ sealed class AgentLink : IDisposable
             if (line == null || !line.StartsWith("OK 2 "))
             {
                 Log.Write("link: no agent at " + settings.Host + (line != null ? ": " + line : ""));
+                // 127: the shell on the Frame found no such command.
+                if (line == null && process.WaitForExit(3000))
+                {
+                    if (process.ExitCode == 127)
+                    {
+                        SetupNeeded?.Invoke(SetupReason.NoAgent);
+                    }
+                    else if (refused)
+                    {
+                        SetupNeeded?.Invoke(SetupReason.NoKeyLogin);
+                    }
+                }
                 return;
             }
             AgentInfo = line[5..];
@@ -302,4 +320,10 @@ readonly record struct PanelState(bool Shown, PanelTarget Target, bool Typing, s
 {
     public static readonly PanelState None = new(false, PanelTarget.None, false, "");
     public bool Stream => Target is PanelTarget.SteamStream or PanelTarget.Moonlight;
+}
+
+enum SetupReason
+{
+    NoAgent,
+    NoKeyLogin,
 }
