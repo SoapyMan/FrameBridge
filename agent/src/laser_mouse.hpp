@@ -12,7 +12,8 @@ namespace framebridge {
 // The PC's mouse as a SteamVR laser: FrameBridge's driver
 // (driver/, $XDG_RUNTIME_DIR/framebridge-laser.sock) adds a controller whose
 // ray SteamVR draws; motion turns the ray, the left, right and middle
-// buttons click and the wheel scrolls in the dashboard and overlays. The laser appears on
+// buttons click and the wheel scrolls in the dashboard and overlays; the
+// side (back) button shows and hides the dashboard. The laser appears on
 // the first motion or click, aimed where the head looks, and goes on release_all()
 // (capture off, headset off, a silent PC) and with this object.
 class LaserMouse : public MouseSink {

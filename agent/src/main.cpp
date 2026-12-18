@@ -4,6 +4,7 @@
 // protocol frames to stdout; everything else goes to stderr, and neither ever
 // carries typed keys or clipboard contents.
 #include "session.hpp"
+#include "driver_input.hpp"
 #include "laser_mouse.hpp"
 #include "uinput_mouse.hpp"
 #include "uinput_sink.hpp"
@@ -28,7 +29,7 @@
 namespace {
 
 void usage() {
-    std::cerr << "usage: framebridge-agent [--stdio] [--keys uinput|none] [--mouse auto|laser|uinput|none] [--no-clipboard] [--no-vr-keyboard]\n"
+    std::cerr << "usage: framebridge-agent [--stdio] [--keys auto|uinput|none] [--mouse auto|laser|uinput|none] [--no-clipboard] [--no-vr-keyboard]\n"
                  "       framebridge-agent --watch-vr-keyboard [seconds]\n"
                  "       framebridge-agent --self-test\n"
                  "       framebridge-agent --version\n";
@@ -146,7 +147,7 @@ int watch_vr_keyboard(double seconds) {
 
 int main(int argc, char** argv) {
     std::signal(SIGPIPE, SIG_IGN); // a closed ssh shows as a failed write instead
-    std::string keys = "uinput";
+    std::string keys = "auto";
     std::string mouse = "auto";
     bool clipboard = true;
     bool vr_keyboard = true;
@@ -181,8 +182,14 @@ int main(int argc, char** argv) {
         }
     }
     try {
+        // The driver's devices while SteamVR runs with FrameBridge's driver:
+        // vrcompositor reads only devices that existed when it started.
+        const std::string driver_devices = framebridge::DriverLink::devices();
+        const bool driver_keyboard = driver_devices.find("keyboard") != std::string::npos;
         std::unique_ptr<framebridge::KeySink> sink;
-        if (keys == "uinput") {
+        if (keys == "auto" && driver_keyboard) {
+            sink = std::make_unique<framebridge::DriverKeys>();
+        } else if (keys == "uinput" || keys == "auto") {
             sink = std::make_unique<framebridge::UInputSink>();
         } else if (keys == "none") {
             sink = std::make_unique<framebridge::NullSink>();
@@ -211,6 +218,9 @@ int main(int argc, char** argv) {
             pointer = [make_laser](bool laser) -> std::unique_ptr<framebridge::MouseSink> {
                 if (laser && framebridge::LaserMouse::available()) {
                     return make_laser();
+                }
+                if (framebridge::DriverLink::devices().find("mouse") != std::string::npos) {
+                    return std::make_unique<framebridge::DriverPointer>();
                 }
                 return std::make_unique<framebridge::UInputMouse>();
             };

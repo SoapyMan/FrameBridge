@@ -9,8 +9,15 @@
 // idea as Frametop's ft_pointer (github.com/Frametop/frametop, MIT); this code
 // is FrameBridge's own.
 //
+// It also owns FrameBridge's virtual keyboard and mouse (InputDevices), so
+// they exist before vrcompositor starts and outlive agent reconnects.
+//
 // Control: line commands on a unix socket, $XDG_RUNTIME_DIR/framebridge-laser.sock
-// (0600, the user's own), read on SteamVR's frame thread without blocking:
+// (0600, the user's own), read on a thread of its own:
+//   hello              answers "framebridge-driver 1 [keyboard] [mouse]"
+//   key <evdev> 0|1    the keyboard
+//   mbutton <evdev> 0|1, mmove <dx> <dy>, mwheel <v> <h>   the system pointer
+// The rest drive the laser, on SteamVR's next frame:
 //   show 0|1           the controller is connected and tracked, or not
 //   center             straight ahead is where the head looks now
 //   aim <yaw> <pitch>  degrees from straight ahead (yaw left +, pitch up +)
@@ -18,12 +25,23 @@
 //   trigger 0|1        left click
 //   right 0|1          right click
 //   middle 0|1         middle click
+//   system 0|1         the system button: shows and hides the dashboard
 //   take               takes the dashboard's pointer (a press bound only to
 //                      switchlaserhand, so it never clicks)
 //   scroll <notches>   positive up; the joystick is deflected per notch
-// Nothing here reads or sends keys; a failure leaves SteamVR running without
-// this controller.
+// Keys pass through to the keyboard and are never logged; a failure leaves
+// SteamVR running without this controller or these devices.
 #include <openvr_driver.h>
+
+#include "uinput_mouse.hpp"
+#include "uinput_sink.hpp"
+
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <poll.h>
+#include <set>
+#include <thread>
 
 #include <cerrno>
 #include <cmath>
@@ -89,6 +107,7 @@ class LaserController : public vr::ITrackedDeviceServerDriver {
         input->CreateBooleanComponent(container, "/input/b/click", &right_);
         input->CreateBooleanComponent(container, "/input/x/click", &middle_);
         input->CreateBooleanComponent(container, "/input/a/click", &take_);
+        input->CreateBooleanComponent(container, "/input/system/click", &system_);
         input->CreateScalarComponent(container, "/input/joystick/x", &stick_x_, vr::VRScalarType_Absolute,
                                      vr::VRScalarUnits_NormalizedTwoSided);
         input->CreateScalarComponent(container, "/input/joystick/y", &stick_y_, vr::VRScalarType_Absolute,
@@ -112,10 +131,19 @@ class LaserController : public vr::ITrackedDeviceServerDriver {
         }
         double a = 0, b = 0;
         int flag = 0;
+        // A press in the frame that shows the controller would reach
+        // SteamVR before the controller does: it waits for the next frame.
+        if (shown_ && !connected_ && std::sscanf(line.c_str(), "%*s %d", &flag) == 1 &&
+            line.rfind("show", 0) != 0) {
+            deferred_.push_back(line);
+            return;
+        }
         if (std::sscanf(line.c_str(), "show %d", &flag) == 1) {
             shown_ = flag != 0;
             if (!shown_) {
                 release_buttons();
+                connected_ = false;
+                deferred_.clear();
             }
         } else if (line == "center") {
             yaw0_ = head_yaw_;
@@ -134,6 +162,8 @@ class LaserController : public vr::ITrackedDeviceServerDriver {
             set(right_, flag != 0);
         } else if (std::sscanf(line.c_str(), "middle %d", &flag) == 1) {
             set(middle_, flag != 0);
+        } else if (std::sscanf(line.c_str(), "system %d", &flag) == 1) {
+            set(system_, flag != 0);
         } else if (line == "take") {
             take_frames_ = shown_ ? 3 : 0; // held a few frames, so SteamVR sees the press
             set(take_, shown_);
@@ -148,6 +178,14 @@ class LaserController : public vr::ITrackedDeviceServerDriver {
             return;
         }
         update_pose();
+        if (shown_ && !connected_) {
+            connected_ = true;
+            auto lines = std::move(deferred_);
+            deferred_.clear();
+            for (const auto& line : lines) {
+                command(line);
+            }
+        }
         if (take_frames_ > 0 && --take_frames_ == 0) {
             set(take_, false);
         }
@@ -231,7 +269,7 @@ class LaserController : public vr::ITrackedDeviceServerDriver {
     // Hidden, nothing stays pressed: every button and the stick go back.
     void release_buttons() {
         auto* input = vr::VRDriverInput();
-        for (const auto component : {trigger_, right_, middle_, take_}) {
+        for (const auto component : {trigger_, right_, middle_, take_, system_}) {
             input->UpdateBooleanComponent(component, false, 0);
         }
         input->UpdateScalarComponent(trigger_value_, 0.0f, 0);
@@ -241,30 +279,115 @@ class LaserController : public vr::ITrackedDeviceServerDriver {
     }
 
     uint32_t id_ = vr::k_unTrackedDeviceIndexInvalid;
-    vr::VRInputComponentHandle_t trigger_{}, trigger_value_{}, right_{}, middle_{}, take_{}, stick_x_{}, stick_y_{};
+    vr::VRInputComponentHandle_t trigger_{}, trigger_value_{}, right_{}, middle_{}, take_{}, system_{}, stick_x_{},
+        stick_y_{};
     vr::DriverPose_t pose_{};
     bool shown_{}, centered_{};
+    bool connected_{}; // SteamVR has had a frame with the controller connected
+    std::vector<std::string> deferred_;
     int take_frames_{}, scroll_{}, scroll_phase_{}, scroll_dir_{};
     double head_yaw_{}, head_pitch_{}, yaw0_{}, yaw_{}, pitch_{};
     double press_yaw_{}, press_pitch_{}; // the head at the trigger's press
+};
+
+// Keys and the system pointer for whichever agent is connected. The devices
+// are made once, when SteamVR loads this driver: vrcompositor opens input
+// devices only when it starts (after the drivers), so devices made later by
+// an agent stay unseen, and a reconnecting agent would lose its keyboard.
+// What each connection holds is released when it goes.
+class InputDevices {
+  public:
+    InputDevices() {
+        try {
+            keyboard_ = std::make_unique<framebridge::UInputSink>();
+        } catch (const std::exception& error) {
+            log(std::string("no keyboard: ") + error.what());
+        }
+        try {
+            mouse_ = std::make_unique<framebridge::UInputMouse>();
+        } catch (const std::exception& error) {
+            log(std::string("no mouse: ") + error.what());
+        }
+    }
+
+    // "keyboard mouse", or whichever of them exists.
+    std::string names() const {
+        std::string text = keyboard_ ? "keyboard" : "";
+        if (mouse_) {
+            text += text.empty() ? "mouse" : " mouse";
+        }
+        return text;
+    }
+
+    struct Held {
+        std::set<std::uint16_t> keys, buttons;
+    };
+
+    // True when the line was an input command (handled here, at once).
+    bool command(const std::string& line, Held& held) {
+        unsigned code = 0;
+        int value = 0, x = 0, y = 0;
+        if (std::sscanf(line.c_str(), "key %u %d", &code, &value) == 2) {
+            if (keyboard_ && keyboard_->key(static_cast<std::uint16_t>(code), value != 0)) {
+                value ? (void)held.keys.insert(code) : (void)held.keys.erase(code);
+            }
+        } else if (std::sscanf(line.c_str(), "mbutton %u %d", &code, &value) == 2) {
+            if (mouse_ && mouse_->button(static_cast<std::uint16_t>(code), value != 0)) {
+                value ? (void)held.buttons.insert(code) : (void)held.buttons.erase(code);
+            }
+        } else if (std::sscanf(line.c_str(), "mmove %d %d", &x, &y) == 2) {
+            if (mouse_) {
+                mouse_->move(x, y);
+            }
+        } else if (std::sscanf(line.c_str(), "mwheel %d %d", &x, &y) == 2) {
+            if (mouse_) {
+                mouse_->wheel(x, y);
+            }
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    void release(Held& held) {
+        for (const auto code : held.keys) {
+            keyboard_->key(code, false);
+        }
+        for (const auto code : held.buttons) {
+            mouse_->button(code, false);
+        }
+        held = {};
+    }
+
+  private:
+    std::unique_ptr<framebridge::UInputSink> keyboard_;
+    std::unique_ptr<framebridge::UInputMouse> mouse_;
 };
 
 class Provider : public vr::IServerTrackedDeviceProvider {
   public:
     vr::EVRInitError Init(vr::IVRDriverContext* context) override {
         VR_INIT_SERVER_DRIVER_CONTEXT(context);
-        open_socket();
+        devices_ = std::make_unique<InputDevices>();
+        log("input devices: " + devices_->names());
+        if (open_socket()) {
+            running_ = true;
+            reader_ = std::thread([this] { serve(); });
+        }
         if (!vr::VRServerDriverHost()->TrackedDeviceAdded("framebridge-laser", vr::TrackedDeviceClass_Controller,
                                                          &controller_)) {
             log("controller not added");
         }
         return vr::VRInitError_None;
     }
+    // The reader stops first, releasing what its connections hold; then the
+    // devices go, then the socket's name.
     void Cleanup() override {
-        for (const int fd : clients_) {
-            ::close(fd);
+        running_ = false;
+        if (reader_.joinable()) {
+            reader_.join();
         }
-        clients_.clear();
+        devices_.reset();
         if (listener_ >= 0) {
             ::close(listener_);
             ::unlink(path_.c_str());
@@ -274,7 +397,14 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     }
     const char* const* GetInterfaceVersions() override { return vr::k_InterfaceVersions; }
     void RunFrame() override {
-        read_commands();
+        std::vector<std::string> lines;
+        {
+            std::lock_guard lock(laser_mutex_);
+            lines.swap(laser_lines_);
+        }
+        for (const auto& line : lines) {
+            controller_.command(line);
+        }
         controller_.run_frame();
         vr::VREvent_t event{};
         while (vr::VRServerDriverHost()->PollNextEvent(&event, sizeof event)) {
@@ -285,19 +415,25 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     void LeaveStandby() override {}
 
   private:
-    void open_socket() {
+    struct Client {
+        int fd;
+        std::string buffer;
+        InputDevices::Held held;
+    };
+
+    bool open_socket() {
         path_ = socket_path();
         sockaddr_un address{};
         address.sun_family = AF_UNIX;
         if (path_.size() >= sizeof address.sun_path) {
             log("socket path too long");
-            return;
+            return false;
         }
         std::memcpy(address.sun_path, path_.c_str(), path_.size() + 1);
         listener_ = ::socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
         if (listener_ < 0) {
             log("no socket");
-            return;
+            return false;
         }
         ::unlink(path_.c_str());
         const auto mask = ::umask(0177);
@@ -308,61 +444,99 @@ class Provider : public vr::IServerTrackedDeviceProvider {
             log(std::string("socket not bound: ") + std::strerror(errno));
             ::close(listener_);
             listener_ = -1;
-            return;
+            return false;
         }
         log("listening on " + path_);
+        return true;
     }
 
-    // Never blocks SteamVR's frame: whatever has arrived, line by line.
-    void read_commands() {
-        if (listener_ < 0) {
-            return;
+    // The socket's own thread: input commands go to the devices at once,
+    // laser commands wait for SteamVR's next frame. Typed keys are never
+    // logged.
+    void serve() {
+        std::vector<Client> clients;
+        while (running_) {
+            std::vector<pollfd> fds{{listener_, POLLIN, 0}};
+            for (const auto& client : clients) {
+                fds.push_back({client.fd, POLLIN, 0});
+            }
+            if (::poll(fds.data(), fds.size(), 100) <= 0) {
+                continue;
+            }
+            if (fds[0].revents & POLLIN) {
+                accept_clients(clients);
+            }
+            for (std::size_t i = 0; i < clients.size();) {
+                const bool ready = i + 1 < fds.size() && fds[i + 1].fd == clients[i].fd && fds[i + 1].revents != 0;
+                if (ready && !read_client(clients[i])) {
+                    devices_->release(clients[i].held);
+                    ::close(clients[i].fd);
+                    clients.erase(clients.begin() + static_cast<long>(i));
+                    fds.erase(fds.begin() + static_cast<long>(i) + 1);
+                    continue;
+                }
+                ++i;
+            }
         }
+        for (auto& client : clients) {
+            devices_->release(client.held);
+            ::close(client.fd);
+        }
+    }
+
+    void accept_clients(std::vector<Client>& clients) {
         for (;;) {
-            const int fd = ::accept4(listener_, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
+            const int fd = ::accept4(listener_, nullptr, nullptr, SOCK_CLOEXEC);
             if (fd < 0) {
-                break;
+                return;
             }
             ucred peer{};
             socklen_t size = sizeof peer;
             if (::getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &size) != 0 || peer.uid != ::getuid() ||
-                clients_.size() >= 4) {
+                clients.size() >= 8) {
                 ::close(fd);
                 continue;
             }
-            clients_.push_back(fd);
-            buffers_.emplace_back();
-        }
-        for (std::size_t i = 0; i < clients_.size();) {
-            char data[512];
-            const auto got = ::recv(clients_[i], data, sizeof data, 0);
-            if (got > 0) {
-                auto& buffer = buffers_[i];
-                buffer.append(data, static_cast<std::size_t>(got));
-                for (auto end = buffer.find('\n'); end != std::string::npos; end = buffer.find('\n')) {
-                    controller_.command(buffer.substr(0, end));
-                    buffer.erase(0, end + 1);
-                }
-                if (buffer.size() > 4096) {
-                    buffer.clear();
-                }
-                continue; // read more from the same client
-            }
-            if (got == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
-                ::close(clients_[i]);
-                clients_.erase(clients_.begin() + static_cast<long>(i));
-                buffers_.erase(buffers_.begin() + static_cast<long>(i));
-                continue;
-            }
-            ++i;
+            clients.push_back({fd, {}, {}});
         }
     }
 
+    // False when the client is gone.
+    bool read_client(Client& client) {
+        char data[1024];
+        const auto got = ::recv(client.fd, data, sizeof data, MSG_DONTWAIT);
+        if (got == 0 || (got < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
+            return false;
+        }
+        if (got < 0) {
+            return true;
+        }
+        client.buffer.append(data, static_cast<std::size_t>(got));
+        for (auto end = client.buffer.find('\n'); end != std::string::npos; end = client.buffer.find('\n')) {
+            const std::string line = client.buffer.substr(0, end);
+            client.buffer.erase(0, end + 1);
+            if (line == "hello") {
+                const std::string reply = "framebridge-driver 1 " + devices_->names() + "\n";
+                ::send(client.fd, reply.data(), reply.size(), MSG_NOSIGNAL | MSG_DONTWAIT);
+            } else if (!devices_->command(line, client.held)) {
+                std::lock_guard lock(laser_mutex_);
+                laser_lines_.push_back(line);
+            }
+        }
+        if (client.buffer.size() > 4096) {
+            client.buffer.clear();
+        }
+        return true;
+    }
+
     LaserController controller_;
+    std::unique_ptr<InputDevices> devices_;
     std::string path_;
     int listener_ = -1;
-    std::vector<int> clients_;
-    std::vector<std::string> buffers_;
+    std::atomic<bool> running_{false};
+    std::thread reader_;
+    std::mutex laser_mutex_;
+    std::vector<std::string> laser_lines_;
 };
 
 Provider provider;

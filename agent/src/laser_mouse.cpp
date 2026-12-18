@@ -170,7 +170,11 @@ bool LaserMouse::button(std::uint16_t code, bool down) {
     const char* name = code == first_button       ? "trigger" // BTN_LEFT
                        : code == first_button + 1 ? "right"   // BTN_RIGHT
                        : code == first_button + 2 ? "middle"  // BTN_MIDDLE
+                       : code == first_button + 3 ? "system"  // BTN_SIDE: the dashboard
                                                   : nullptr;
+    if (code == first_button + 3 && down) {
+        show(); // a hidden dashboard draws no laser: this is the way back to it
+    }
     if (name) {
         command(std::string(name) + (down ? " 1" : " 0"));
     }
@@ -183,6 +187,7 @@ void LaserMouse::release_all() {
     command("trigger 0");
     command("right 0");
     command("middle 0");
+    command("system 0");
     if (shown_) {
         command("show 0");
         shown_ = false;

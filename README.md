@@ -12,7 +12,8 @@ Keys reach the Frame through a virtual keyboard (uinput), so every shortcut such
   protocol/   the protocol in dependency-free C11: can be embedded in any keyboard
   agent/      framebridge-agent for the Frame: keyboard and mouse through uinput, X11 clipboard,
               X layout (setxkbmap), keyboard and headset through OpenVR, session over stdio
-  driver/     SteamVR driver for the Frame (optional): a controller whose laser the PC's mouse aims
+  driver/     SteamVR driver for the Frame (recommended): the virtual keyboard and mouse, and a controller
+              whose laser the PC's mouse aims
   pc/         FrameBridge for Windows: tray icon, keyboard and mouse capture, clipboard, ssh
   tools/      agent_probe.py: checks the agent from the PC, types nothing
   docs/       protocol.md (wire format), commit_messages.md (commit rules)
@@ -85,9 +86,9 @@ Restart the helper after editing the file.
 
 Connection log: `%LOCALAPPDATA%\FrameBridge\framebridge.log`. It holds neither typed keys nor clipboard contents.
 
-### 3. The mouse laser in SteamVR (optional)
+### 3. The SteamVR driver (recommended)
 
-Without it the mouse moves only the system pointer. With it the mouse aims a laser at the SteamVR dashboard and overlays, as a controller does:
+SteamVR's compositor reads keyboards and mice only when it starts. Without the driver the agent makes its own virtual devices on every connection, and a connection that comes after SteamVR has started (a reconnect, the PC waking up) types nowhere until SteamVR restarts. The driver makes the keyboard and mouse when SteamVR starts and keeps them while it runs; the agent types through it. It also lets the mouse aim a laser at the SteamVR dashboard and overlays, as a controller does:
 
 ```powershell
 .\driver\deploy.ps1 -Frame steamos@<frame-ip> -Register
@@ -103,7 +104,7 @@ The helper's menu, banner and notifications come in English and Russian. By defa
 
 - **Keyboard capture** turns on and off with the hotkey (`Ctrl+Alt+F12`), a left click on the tray icon or the menu. While capturing, the icon is orange and every physical key goes to the Frame: Windows doesn't see them, Win, Alt+Tab and Ctrl+Esc included. Only Ctrl+Alt+Del and Win+L stay with Windows: they are its secure combinations.
 - **The mouse** is captured with the keyboard (turn that off with "Capture the mouse too"). The Windows pointer freezes in the middle of the screen while motion, buttons (side ones included) and the wheel go to the Frame. When capture ends, the pointer goes back where it was. While the mouse is captured the tray icon can't be clicked: end capture with the hotkey.
-- On the Frame the mouse moves the system pointer: in the Desktop mode, in a stream and in 2D applications. With the laser driver installed (step 3) and "Mouse in VR" on (`Ctrl+Alt+F11` switches it, capturing or not) it aims a laser instead: the first motion shows it where you look, motion turns it, the left, right and middle buttons click and the wheel scrolls. The laser is SteamVR's treadmill, not a hand, so the real controllers keep both hands; it takes the dashboard's pointer from them by itself and never clicks while doing so. When it goes (capture off), press a controller's trigger to take the pointer back. The dashboard moves dragged windows and the theater screen by your gaze, not by the laser, and windows in the VR space can't be dragged with it; after a drag that turned your head, the laser points where you look.
+- On the Frame the mouse moves the system pointer: in the Desktop mode, in a stream and in 2D applications. With the laser driver installed (step 3) and "Mouse in VR" on (`Ctrl+Alt+F11` switches it, capturing or not) it aims a laser instead: the first motion shows it where you look, motion turns it, the left, right and middle buttons click, the wheel scrolls, and the side (back) button shows and hides the dashboard, even when it is hidden and no laser shows. The laser is SteamVR's treadmill, not a hand, so the real controllers keep both hands; it takes the dashboard's pointer from them by itself and never clicks while doing so. When it goes (capture off), press a controller's trigger to take the pointer back. The dashboard moves dragged windows and the theater screen by your gaze, not by the laser, and windows in the VR space can't be dragged with it; after a drag that turned your head, the laser points where you look.
 - If the mouse is too fast or too slow on the Frame (Windows and the Frame each add their own acceleration), change `MouseSensitivity`.
 - While capturing, a banner "The keyboard types on the Frame" stays on the screen with the mouse pointer, with a hint on how to get the keyboard back. It takes no focus and lets mouse clicks through. When capture ends, "The keyboard is back on the PC" shows for a second, and "Lost the Frame" when the connection drops. Instead of the banner you can choose a Windows notification or the tray icon only ("Show capture" in the menu).
 - Capture ends by itself when the connection to the Frame is lost, when Windows locks or switches user, and when the helper exits. Each time the Frame is told to release every key.

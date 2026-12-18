@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(framebridge-agent VERSION 0.5.0 LANGUAGES C CXX)
+project(framebridge-agent VERSION 0.6.0 LANGUAGES C CXX)
 
 # The Frame side of FrameBridge: it needs only
 # libxcb (with XFixes and XRes) and the kernel's uinput header.
@@ -17,6 +17,7 @@ add_library(framebridge_protocol STATIC ../protocol/framebridge_protocol.c)
 target_include_directories(framebridge_protocol PUBLIC ../protocol)
 
 add_executable(framebridge-agent
+    src/driver_input.cpp
     src/laser_mouse.cpp
     src/main.cpp
     src/session.cpp

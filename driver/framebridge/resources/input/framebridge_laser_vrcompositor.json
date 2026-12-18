@@ -3,7 +3,7 @@
 	"app_key": "openvr.component.vrcompositor",
 	"category": "steamvr_input",
 	"controller_type": "framebridge_laser",
-	"description": "The PC's mouse as the dashboard's laser mouse: trigger, b and x click, a takes the pointer, the joystick scrolls.",
+	"description": "The PC's mouse as the dashboard's laser mouse: trigger, b and x click, a takes the pointer, the joystick scrolls, system shows and hides the dashboard.",
 	"name": "FrameBridge mouse laser: dashboard laser mouse",
 	"options": {},
 	"simulated_actions": [],
@@ -21,6 +21,11 @@
 		"/actions/lasermouse_secondary": {
 			"sources": [
 				{ "path": "/user/treadmill/input/a", "mode": "button", "inputs": { "click": { "output": "/actions/lasermouse_secondary/in/switchlaserhand" } } }
+			]
+		},
+		"/actions/system": {
+			"sources": [
+				{ "path": "/user/treadmill/input/system", "mode": "button", "inputs": { "click": { "output": "/actions/system/in/ToggleDashboard" } } }
 			]
 		},
 		"/actions/scroll_discrete": {

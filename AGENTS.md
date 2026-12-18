@@ -1,8 +1,9 @@
 # FrameBridge development
 
 The PC's keyboard, mouse and clipboard for a Steam Frame: a Windows tray
-helper (`pc/`), an agent on the Frame (`agent/`), an optional SteamVR driver
-for the mouse laser (`driver/`) and the protocol between them
+helper (`pc/`), an agent on the Frame (`agent/`), a SteamVR driver that owns
+the virtual keyboard and mouse and the mouse laser (`driver/`, it builds the
+agent's uinput code in) and the protocol between them
 (`protocol/`, `docs/protocol.md`). Read `README.md` before changing behavior.
 The README is in English (`README.md`) and Russian (`README.ru.md`): change both in the same
 commit, with the same structure, links and language switcher, and name interface items as

@@ -25,7 +25,9 @@ if ($Unregister) {
 
 $archive = Join-Path $env:TEMP 'framebridge-driver-src.tar'
 if (Test-Path $archive) { Remove-Item $archive }
-tar.exe -cf $archive -C $root --exclude=build driver/CMakeLists.txt driver/src driver/framebridge
+tar.exe -cf $archive -C $root --exclude=build driver/CMakeLists.txt driver/src driver/framebridge `
+    agent/src/uinput_sink.cpp agent/src/uinput_sink.hpp agent/src/uinput_mouse.cpp agent/src/uinput_mouse.hpp `
+    agent/src/key_sink.hpp agent/src/mouse_sink.hpp
 if ($LASTEXITCODE -ne 0) { throw 'tar failed' }
 $dir = '/tmp/framebridge-driver-build'
 ssh -o BatchMode=yes $Frame "rm -rf $dir && mkdir -p $dir"
