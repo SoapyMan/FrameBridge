@@ -531,7 +531,40 @@ sealed class SetupDialog : Form
         Log.Write(force ? "frame setup: reinstalled on the Frame" : "frame setup: installed on the Frame");
         changed_ = true;
         await CheckAsync();
+        if (frame_ is { SteamVr: true })
+        {
+            await RestartSteamVrAsync();
+        }
         await ConnectAsync();
+    }
+
+    // A running SteamVR keeps the driver it loaded at its start, the old one
+    // after an update: offer to restart it, as it interrupts whatever runs in
+    // VR. SteamOS runs SteamVR as the user unit steamvr.service, whose own
+    // stop and start steps a restart goes through.
+    async Task RestartSteamVrAsync()
+    {
+        if (MessageBox.Show(this, Ui.T("setup.steamvr.ask"), Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        {
+            Set(connection_, Mark.Warn, Ui.T("setup.connection.restart_steamvr"));
+            return;
+        }
+        Set(connection_, Mark.Busy, Ui.T("setup.steamvr.restarting"));
+        Say(Ui.T("setup.steamvr.restarting"));
+        if (await SshAsync("systemctl --user restart steamvr.service", quiet: false) != 0)
+        {
+            Say(Ui.T("setup.steamvr.failed"));
+            Set(connection_, Mark.Warn, Ui.T("setup.steamvr.failed"));
+            return;
+        }
+        Log.Write("frame setup: SteamVR restarted");
+        // The driver is loaded once its socket is there.
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        do
+        {
+            await Task.Delay(2000);
+            await CheckAsync();
+        } while (frame_ is { Loaded: false } && DateTime.UtcNow < deadline);
     }
 
     // Reconnects the tray link and waits for it: the real test of the setup.

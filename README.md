@@ -32,7 +32,7 @@ The PC's keyboard, mouse and clipboard for the Steam Frame. Type on the Frame wi
 1. **Turn on Developer Mode on the Frame:** Steam Settings → System → Enable Developer Mode ([Valve's guide](https://partner.steamgames.com/doc/steamhardware/steamframe/setup)). It lets the PC reach the Frame over SSH.
 2. **Install FrameBridge on the PC:** run `FrameBridge-<version>-setup.exe`. It installs for the current user, needs no administrator rights or .NET runtime, and can start FrameBridge when you sign in to Windows. If Windows' OpenSSH client is missing, it offers to add it.
 3. **Set up the Frame.** At the first start the "Set up the Frame…" window opens (later it's in the tray menu) and looks for your Frame on the network. Press "Set up". When it asks, open **Steam Settings → Developer → Pair new host** on the Frame and approve the request from `framebridge@<your PC>` in the headset. FrameBridge then installs its part on the Frame and checks the connection.
-4. **Restart SteamVR on the Frame** so it loads FrameBridge's driver.
+4. **Let SteamVR restart.** It loads FrameBridge's driver when it starts, so the window offers to restart it on the Frame: the picture in the headset goes away for a few seconds and apps running in VR close. Answer "No" to restart it yourself later.
 
 The window shows each step with its state: the SSH client in Windows, key login to the Frame, FrameBridge on the Frame and the connection. "Set up" only does what's missing, "Reinstall on the Frame" installs again and "Check" checks again. FrameBridge also offers the window by itself when the Frame refuses its key, lacks FrameBridge or has an older version, so an update on the PC carries over to the Frame.
 

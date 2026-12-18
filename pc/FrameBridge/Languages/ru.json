@@ -123,5 +123,8 @@
   "settings.open_file": "Файл настроек…",
   "settings.hotkey.none": "нет",
   "settings.hotkey.press": "Нажмите сочетание…",
-  "settings.sync_layout": "Печатать во Frame на языке раскладки Windows"
+  "settings.sync_layout": "Печатать во Frame на языке раскладки Windows",
+  "setup.steamvr.ask": "SteamVR на Frame загружает драйвер FrameBridge при запуске. Перезапустить SteamVR сейчас?\n\nИзображение в шлеме пропадёт на несколько секунд, а запущенные в VR приложения закроются.",
+  "setup.steamvr.restarting": "Перезапускаю SteamVR на Frame…",
+  "setup.steamvr.failed": "Не удалось перезапустить SteamVR отсюда: перезапустите его на Frame."
 }

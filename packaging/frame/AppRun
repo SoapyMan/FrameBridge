@@ -149,6 +149,13 @@ SSH: $(systemctl is-active sshd)
 $(t 'Frame address' 'Адрес Frame'): $(addresses | tr '\n' ' ')
 
 $(t 'On the PC: install FrameBridge and choose "Set up the Frame…" in its tray menu, with this address.' 'На ПК: установите FrameBridge и выберите «Настроить Frame…» в его меню в трее, с этим адресом.')"
+    # SteamVR loads the driver when it starts; SteamOS runs it as the user
+    # unit steamvr.service. Restarting interrupts VR, so it is asked first.
+    if systemctl --user is-active --quiet steamvr.service &&
+        kdialog --title "$TITLE" --yesno "$(t "SteamVR loads FrameBridge's driver when it starts. Restart SteamVR now? Apps running in VR close." 'SteamVR загружает драйвер FrameBridge при запуске. Перезапустить SteamVR сейчас? Запущенные в VR приложения закроются.')"; then
+        systemctl --user restart steamvr.service ||
+            kdialog --title "$TITLE" --sorry "$(t 'SteamVR could not be restarted: restart it yourself.' 'Не удалось перезапустить SteamVR: перезапустите его сами.')"
+    fi
 }
 
 case "${1:-}" in

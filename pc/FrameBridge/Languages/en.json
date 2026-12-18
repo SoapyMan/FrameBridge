@@ -123,5 +123,8 @@
   "settings.open_file": "Settings file…",
   "settings.hotkey.none": "none",
   "settings.hotkey.press": "Press the keys…",
-  "settings.sync_layout": "Type on the Frame in the Windows layout's language"
+  "settings.sync_layout": "Type on the Frame in the Windows layout's language",
+  "setup.steamvr.ask": "SteamVR on the Frame loads FrameBridge's driver when it starts. Restart SteamVR now?\n\nThe picture in the headset goes away for a few seconds, and apps running in VR close.",
+  "setup.steamvr.restarting": "Restarting SteamVR on the Frame…",
+  "setup.steamvr.failed": "SteamVR couldn't be restarted from here: restart it on the Frame."
 }
