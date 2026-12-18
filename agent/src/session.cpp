@@ -168,8 +168,20 @@ void Session::apply_settings(const std::string& lines) {
                 mouse_laser_ = laser;
                 mouse_.reset();
                 mouse_failed_ = false;
+                if (mouse_captured_) {
+                    if (auto* pointer = mouse()) {
+                        pointer->wake();
+                    }
+                }
             }
             std::cerr << "framebridge-agent: mouse in VR " << (laser ? "on" : "off") << '\n';
+        } else if (key == "mouse_captured") {
+            mouse_captured_ = value == "1";
+            if (mouse_captured_) {
+                if (auto* pointer = mouse()) {
+                    pointer->wake();
+                }
+            }
         } else if (key == "layout") {
             // Keys held now were typed in the old layout; they come up
             // there too, as only their key codes travel.

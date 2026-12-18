@@ -49,6 +49,7 @@ class Session {
     std::unique_ptr<MouseSink> mouse_;
     bool mouse_failed_{};
     bool mouse_laser_{true};
+    bool mouse_captured_{}; // the PC's mouse goes to this session now
     ClipboardMode mode_{ClipboardMode::Off};
     std::uint64_t clipboard_seq_{};
     VrKeyboard* keyboard_{};

@@ -243,6 +243,7 @@ sealed class SetupDialog : Form
         }
         if (host != settings_.Host || user != settings_.User)
         {
+            settings_.FrameName = ""; // a typed address is used as it is
             settings_.Host = host;
             settings_.User = user;
             settings_.Save();
@@ -291,6 +292,12 @@ sealed class SetupDialog : Form
             user_.Text = login;
         }
         TakeFields();
+        if (settings_.FrameName != frame.Name)
+        {
+            settings_.FrameName = frame.Name; // followed to new addresses from now on
+            settings_.Save();
+            changed_ = true;
+        }
         await CheckAsync();
     }
 
@@ -430,11 +437,11 @@ sealed class SetupDialog : Form
             UseShellExecute = false,
             CreateNoWindow = false, // the console where ssh asks for the password
         };
-        foreach (var argument in new[]
+        foreach (var argument in settings_.HostKeyOptions().Concat(new[]
                  {
-                     "-o", "StrictHostKeyChecking=accept-new", "-o", "PubkeyAuthentication=no", "-o", "ConnectTimeout=10",
+                     "-o", "PubkeyAuthentication=no", "-o", "ConnectTimeout=10",
                      "-p", settings_.Port.ToString(), $"{settings_.User}@{settings_.Host}", command,
-                 })
+                 }))
         {
             pairing.ArgumentList.Add(argument);
         }
@@ -504,6 +511,7 @@ sealed class SetupDialog : Form
         Say(Ui.T("setup.installing") + " " + Path.GetFileName(package));
         const string remote = "/tmp/framebridge-setup.AppImage";
         var copy = new List<string> { "-q", "-o", "BatchMode=yes", "-P", settings_.Port.ToString() };
+        copy.AddRange(settings_.HostKeyOptions());
         AddIdentity(copy);
         copy.Add(package);
         copy.Add($"{settings_.User}@{settings_.Host}:{remote}");
@@ -661,9 +669,10 @@ sealed class SetupDialog : Form
     {
         var arguments = new List<string>
         {
-            "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "StrictHostKeyChecking=accept-new",
+            "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
             "-p", settings_.Port.ToString(),
         };
+        arguments.AddRange(settings_.HostKeyOptions());
         AddIdentity(arguments);
         arguments.Add($"{settings_.User}@{settings_.Host}");
         arguments.Add(command);

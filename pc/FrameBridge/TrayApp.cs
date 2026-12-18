@@ -4,16 +4,16 @@ using Microsoft.Win32;
 
 namespace FrameBridge;
 
-// The tray icon and its menu: the whole user interface. Grey: no Frame;
-// blue: connected; orange: capturing (keys go to the Frame).
-sealed class TrayApp : ApplicationContext
+// The tray icon and its menu, with the settings window behind it. Grey: no
+// Frame; blue: connected; orange: capturing (keys go to the Frame).
+sealed class TrayApp : ApplicationContext, ISettingsActions
 {
     readonly Settings settings_;
     readonly AgentLink link_;
     readonly KeyboardCapture capture_;
     readonly MouseCapture mouse_;
-    ToolStripMenuItem mouseItem_ = new();
     ToolStripMenuItem mouseVrItem_ = new();
+    SettingsWindow? settingsWindow_;
     readonly ClipboardSync clipboard_;
     readonly NotifyIcon tray_;
     readonly SynchronizationContext ui_;
@@ -22,13 +22,6 @@ sealed class TrayApp : ApplicationContext
     readonly Icon capturing_ = MakeIcon(Color.FromArgb(240, 130, 20));
     ToolStripMenuItem statusItem_ = new() { Enabled = false };
     ToolStripMenuItem captureItem_ = new();
-    ToolStripMenuItem autostartItem_ = new();
-    readonly Dictionary<ClipboardMode, ToolStripMenuItem> clipboardItems_ = new();
-    readonly Dictionary<IndicatorMode, ToolStripMenuItem> indicatorItems_ = new();
-    readonly Dictionary<AutoCaptureMode, ToolStripMenuItem> autoItems_ = new();
-    readonly Dictionary<string, ToolStripMenuItem> languageItems_ = new();
-    ToolStripMenuItem syncLayoutItem_ = new();
-    readonly Dictionary<string, ToolStripMenuItem> uiLanguageItems_ = new();
     PanelState panel_ = PanelState.None;
     // Capture the panel turned on, which its closing turns off again. A
     // capture the user started or ended by hand is theirs.
@@ -62,6 +55,12 @@ sealed class TrayApp : ApplicationContext
         capture_.LanguageSwitched += NextLayout;
         link_.PanelReceived += panel => ui_.Post(_ => OnPanel(panel), null);
         link_.HeadsetReceived += worn => ui_.Post(_ => OnHeadset(worn), null);
+        link_.AddressFound += address => ui_.Post(_ =>
+        {
+            settings_.Host = address; // kept for when the Frame isn't heard
+            settings_.Save();
+            UpdateUi();
+        }, null);
         link_.StateChanged += state => ui_.Post(_ => OnLinkState(state), null);
         link_.SetupNeeded += reason => ui_.Post(_ => OfferSetup(reason == SetupReason.NoAgent ? "offer.no_agent" : "offer.no_login"), null);
         link_.Connected += () => ui_.Post(_ => CheckAgentVersion(), null);
@@ -73,9 +72,14 @@ sealed class TrayApp : ApplicationContext
         tray_ = new NotifyIcon { Icon = offline_, Visible = true, ContextMenuStrip = BuildMenu() };
         tray_.MouseClick += (_, e) =>
         {
+            // Either button opens the menu. NotifyIcon shows it only for the
+            // right one; its own ShowContextMenu also brings the menu to the
+            // front and closes it when clicking elsewhere.
             if (e.Button == MouseButtons.Left)
             {
-                SetCapture(!capture_.Capturing);
+                typeof(NotifyIcon).GetMethod("ShowContextMenu",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    ?.Invoke(tray_, null);
             }
         };
         UpdateUi();
@@ -116,158 +120,157 @@ sealed class TrayApp : ApplicationContext
         }
     }
 
+    // Only what is toggled while working; everything else is in the
+    // settings window.
     ContextMenuStrip BuildMenu()
     {
-        // Built again in another interface language: every item is new.
-        clipboardItems_.Clear();
-        indicatorItems_.Clear();
-        autoItems_.Clear();
-        languageItems_.Clear();
-        uiLanguageItems_.Clear();
         statusItem_ = new ToolStripMenuItem { Enabled = false };
         captureItem_ = new ToolStripMenuItem();
-        mouseItem_ = new ToolStripMenuItem(Ui.T("menu.mouse"));
-        mouseVrItem_ = new ToolStripMenuItem(Ui.T("menu.mouse_vr")) { ShortcutKeyDisplayString = settings_.MouseVrHotkey };
-        autostartItem_ = new ToolStripMenuItem(Ui.T("menu.autostart"));
-        syncLayoutItem_ = new ToolStripMenuItem(Ui.T("menu.layout.sync"));
+        mouseVrItem_ = new ToolStripMenuItem(Ui.T("menu.mouse_vr"));
         var menu = new ContextMenuStrip();
         menu.Items.Add(statusItem_);
         menu.Items.Add(new ToolStripSeparator());
         captureItem_.Click += (_, _) => SetCapture(!capture_.Capturing);
         menu.Items.Add(captureItem_);
-
-        var clipboard = new ToolStripMenuItem(Ui.T("menu.clipboard"));
-        foreach (var (mode, label) in new[]
-                 {
-                     (ClipboardMode.Off, Ui.T("menu.clipboard.off")),
-                     (ClipboardMode.ToFrame, Ui.T("menu.clipboard.to_frame")),
-                     (ClipboardMode.ToPc, Ui.T("menu.clipboard.to_pc")),
-                     (ClipboardMode.Both, Ui.T("menu.clipboard.both")),
-                 })
-        {
-            var item = new ToolStripMenuItem(label);
-            item.Click += (_, _) => SetClipboardMode(mode);
-            clipboardItems_[mode] = item;
-            clipboard.DropDownItems.Add(item);
-        }
-        clipboard.DropDownItems.Add(new ToolStripSeparator());
-        clipboard.DropDownItems.Add(Ui.T("menu.clipboard.send_now"), null, (_, _) =>
-        {
-            if (link_.State == LinkState.Connected && settings_.Clipboard is ClipboardMode.ToFrame or ClipboardMode.Both)
-            {
-                clipboard_.SendCurrent(true);
-            }
-        });
-        mouseItem_.Click += (_, _) => SetMouseCapture(!settings_.CaptureMouse);
-        menu.Items.Add(mouseItem_);
         mouseVrItem_.Click += (_, _) => SetMouseInVr(!settings_.MouseInVr);
         menu.Items.Add(mouseVrItem_);
-        menu.Items.Add(clipboard);
-
-        var indicator = new ToolStripMenuItem(Ui.T("menu.indicator"));
-        foreach (var (mode, label) in new[]
-                 {
-                     (IndicatorMode.Overlay, Ui.T("menu.indicator.overlay")),
-                     (IndicatorMode.Notification, Ui.T("menu.indicator.notification")),
-                     (IndicatorMode.Off, Ui.T("menu.indicator.off")),
-                 })
-        {
-            var item = new ToolStripMenuItem(label);
-            item.Click += (_, _) => SetIndicatorMode(mode);
-            indicatorItems_[mode] = item;
-            indicator.DropDownItems.Add(item);
-        }
-        menu.Items.Add(indicator);
-
-        var auto = new ToolStripMenuItem(Ui.T("menu.auto"));
-        foreach (var (mode, label) in new[]
-                 {
-                     (AutoCaptureMode.ExceptStream, Ui.T("menu.auto.except_stream")),
-                     (AutoCaptureMode.Always, Ui.T("menu.auto.always")),
-                     (AutoCaptureMode.Off, Ui.T("menu.auto.off")),
-                 })
-        {
-            var item = new ToolStripMenuItem(label);
-            item.Click += (_, _) => { settings_.AutoCapture = mode; settings_.Save(); UpdateUi(); };
-            autoItems_[mode] = item;
-            auto.DropDownItems.Add(item);
-        }
-        menu.Items.Add(auto);
-
-        var language = new ToolStripMenuItem(Ui.T("menu.layout"));
-        syncLayoutItem_.Click += (_, _) =>
-        {
-            settings_.SyncLayout = !settings_.SyncLayout;
-            settings_.Save();
-            if (capture_.Capturing)
-            {
-                SendLayout();
-                if (!settings_.SyncLayout)
-                {
-                    link_.Send(Protocol.SettingsFrame(new[] { new KeyValuePair<string, string>("layout", "") }));
-                }
-            }
-            UpdateUi();
-        };
-        language.DropDownItems.Add(syncLayoutItem_);
-        language.DropDownItems.Add(new ToolStripSeparator());
-        foreach (var (value, label) in new[]
-                 {
-                     ("alt+shift", Ui.T("menu.layout.hotkey", "Alt+Shift")),
-                     ("ctrl+shift", Ui.T("menu.layout.hotkey", "Ctrl+Shift")),
-                     ("win+space", Ui.T("menu.layout.hotkey", "Win+Space")),
-                     ("ctrl+space", Ui.T("menu.layout.hotkey", "Ctrl+Space")),
-                     ("none", Ui.T("menu.layout.none")),
-                 })
-        {
-            var item = new ToolStripMenuItem(label);
-            item.Click += (_, _) =>
-            {
-                settings_.LanguageHotkey = value;
-                settings_.Save();
-                capture_.SetLanguageHotkey(value);
-                UpdateUi();
-            };
-            languageItems_[value] = item;
-            language.DropDownItems.Add(item);
-        }
-        menu.Items.Add(language);
-
-        var interfaceLanguage = new ToolStripMenuItem(Ui.T("menu.ui_language"));
-        var system = Ui.Available.FirstOrDefault(language => language.Tag == Ui.SystemTag).Name ?? "English";
-        foreach (var (tag, label) in new[] { ("", Ui.T("menu.ui_language.system", system)) }
-                     .Concat(Ui.Available.Select(language => (language.Tag, language.Name))))
-        {
-            var item = new ToolStripMenuItem(label);
-            item.Click += (_, _) => SetUiLanguage(tag);
-            uiLanguageItems_[tag] = item;
-            interfaceLanguage.DropDownItems.Add(item);
-        }
-        menu.Items.Add(interfaceLanguage);
-
-        autostartItem_.Click += (_, _) => Autostart.Set(!Autostart.Enabled);
-        menu.Items.Add(autostartItem_);
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(Ui.T("menu.preferences"), null, (_, _) => ShowSettings());
         menu.Items.Add(Ui.T("menu.setup"), null, (_, _) => Setup());
-        menu.Items.Add(Ui.T("menu.address"), null, (_, _) => AskAddress());
         menu.Items.Add(Ui.T("menu.reconnect"), null, (_, _) => link_.Reconnect());
-        menu.Items.Add(Ui.T("menu.settings"), null, (_, _) => Open(Settings.FilePath));
-        menu.Items.Add(Ui.T("menu.log"), null, (_, _) => Open(Log.Path_));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Ui.T("menu.exit"), null, (_, _) => ExitThread());
         menu.Opening += (_, _) => UpdateUi();
         return menu;
     }
 
-    static void Open(string path)
+    void ShowSettings()
     {
-        if (File.Exists(path))
+        if (settingsWindow_ == null || settingsWindow_.IsDisposed)
         {
-            Process.Start(new ProcessStartInfo("notepad.exe", "\"" + path + "\"") { UseShellExecute = false });
+            settingsWindow_ = new SettingsWindow(this);
+            settingsWindow_.FormClosed += (_, _) =>
+            {
+                PauseHotkeys(false);
+                settingsWindow_ = null;
+            };
+        }
+        settingsWindow_.Show();
+        settingsWindow_.Activate();
+    }
+
+    // --- ISettingsActions: each change applies at once and is saved --------
+
+    public Settings Settings => settings_;
+
+    public string FrameDescription =>
+        string.IsNullOrWhiteSpace(settings_.Host) ? Ui.T("status.no_address")
+        : settings_.FrameName.Length > 0 ? $"{settings_.FrameName} ({settings_.Host})"
+                                          : settings_.Host;
+
+    public void SetCaptureHotkey(string hotkey)
+    {
+        try
+        {
+            capture_.SetHotkey(Hotkey.Parse(hotkey));
+        }
+        catch (Exception error) when (error is FormatException or ArgumentException)
+        {
+            UpdateUi();
+            return;
+        }
+        settings_.CaptureHotkey = hotkey;
+        settings_.Save();
+        if (capture_.Capturing)
+        {
+            Indicate(true);
+        }
+        UpdateUi();
+    }
+
+    public void SetMouseVrHotkey(string hotkey)
+    {
+        settings_.MouseVrHotkey = hotkey;
+        capture_.SetMouseVrHotkey(ParseMouseVrHotkey());
+        settings_.Save();
+        UpdateUi();
+    }
+
+    public void SetAutoCapture(AutoCaptureMode mode)
+    {
+        settings_.AutoCapture = mode;
+        settings_.Save();
+        UpdateUi();
+    }
+
+    public void SetSyncLayout(bool on)
+    {
+        settings_.SyncLayout = on;
+        settings_.Save();
+        if (capture_.Capturing)
+        {
+            SendLayout();
+            if (!on)
+            {
+                link_.Send(Protocol.SettingsFrame(new[] { new KeyValuePair<string, string>("layout", "") }));
+            }
+        }
+        UpdateUi();
+    }
+
+    public void SetLanguageHotkey(string value)
+    {
+        settings_.LanguageHotkey = value;
+        settings_.Save();
+        capture_.SetLanguageHotkey(value);
+        UpdateUi();
+    }
+
+    public void SetKeepMediaKeys(bool on)
+    {
+        settings_.KeepMediaKeysOnPc = on;
+        settings_.Save();
+        capture_.IncludeMedia = !on;
+        UpdateUi();
+    }
+
+    public void SetSensitivity(double value)
+    {
+        settings_.MouseSensitivity = value;
+        settings_.Save();
+        mouse_.Sensitivity = value;
+    }
+
+    public void SendClipboardNow()
+    {
+        if (link_.State == LinkState.Connected && settings_.Clipboard is ClipboardMode.ToFrame or ClipboardMode.Both)
+        {
+            clipboard_.SendCurrent(true);
         }
     }
 
-    void SetMouseInVr(bool on)
+    public void SetIndicatorPosition(IndicatorPosition position)
+    {
+        settings_.IndicatorPosition = position;
+        settings_.Save();
+        indicator_.Position = position;
+        if (capture_.Capturing)
+        {
+            Indicate(true);
+        }
+    }
+
+    public void SetAutostart(bool on)
+    {
+        Autostart.Set(on);
+        UpdateUi();
+    }
+
+    public void OpenSetup() => Setup();
+
+    public void PauseHotkeys(bool paused) => capture_.HotkeysPaused = paused;
+
+    public void SetMouseInVr(bool on)
     {
         settings_.MouseInVr = on;
         settings_.Save();
@@ -279,7 +282,15 @@ sealed class TrayApp : ApplicationContext
         UpdateUi();
     }
 
-    void SetClipboardMode(ClipboardMode mode)
+    // Tells the agent whether the PC's mouse goes to it now, so the laser
+    // shows where the wearer looks at once, not at the first motion.
+    void SendMouseCaptured() =>
+        link_.Send(Protocol.SettingsFrame(new[]
+        {
+            new KeyValuePair<string, string>("mouse_captured", mouse_.Capturing ? "1" : "0"),
+        }));
+
+    public void SetClipboardMode(ClipboardMode mode)
     {
         settings_.Clipboard = mode;
         settings_.Save();
@@ -375,21 +386,7 @@ sealed class TrayApp : ApplicationContext
         }
     }
 
-    void AskAddress()
-    {
-        var address = AddressDialog.Ask(settings_.Host);
-        if (address == null || address == settings_.Host)
-        {
-            return;
-        }
-        settings_.Host = address;
-        settings_.Save();
-        Log.Write("Frame address changed");
-        link_.Reconnect();
-        UpdateUi();
-    }
-
-    void SetUiLanguage(string tag)
+    public void SetUiLanguage(string tag)
     {
         settings_.UiLanguage = tag;
         settings_.Save();
@@ -397,6 +394,7 @@ sealed class TrayApp : ApplicationContext
         var old = tray_.ContextMenuStrip;
         tray_.ContextMenuStrip = BuildMenu();
         old?.Dispose();
+        settingsWindow_?.Build();
         UpdateUi();
         if (capture_.Capturing)
         {
@@ -404,7 +402,7 @@ sealed class TrayApp : ApplicationContext
         }
     }
 
-    void SetMouseCapture(bool on)
+    public void SetMouseCapture(bool on)
     {
         settings_.CaptureMouse = on;
         settings_.Save();
@@ -412,12 +410,13 @@ sealed class TrayApp : ApplicationContext
         {
             mouse_.SetCapturing(on);
             link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));
+            SendMouseCaptured();
             Indicate(true);
         }
         UpdateUi();
     }
 
-    void SetIndicatorMode(IndicatorMode mode)
+    public void SetIndicatorMode(IndicatorMode mode)
     {
         settings_.CaptureIndicator = mode;
         settings_.Save();
@@ -524,6 +523,7 @@ sealed class TrayApp : ApplicationContext
         capture_.SetCapturing(on);
         mouse_.SetCapturing(on && settings_.CaptureMouse && !automatic);
         link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));
+        SendMouseCaptured();
         Log.Write(on ? "capture on" : "capture off");
         Indicate(on);
         UpdateUi();
@@ -572,34 +572,15 @@ sealed class TrayApp : ApplicationContext
             state += ", " + Ui.T("status.language", LayoutName());
         }
         statusItem_.Text = agentStatus_.Length > 0 ? state + " (" + agentStatus_ + ")" : state;
-        captureItem_.Text = Ui.T(capture_.Capturing ? "menu.capture.stop" : "menu.capture.start") + "\t" + hotkey;
+        // The hotkeys in the menu's shortcut column: a tab in the text itself
+        // isn't drawn as one there.
+        captureItem_.Text = Ui.T(capture_.Capturing ? "menu.capture.stop" : "menu.capture.start");
+        captureItem_.ShortcutKeyDisplayString = hotkey;
         captureItem_.Checked = capture_.Capturing;
         captureItem_.Enabled = connected || capture_.Capturing;
-        foreach (var (mode, item) in clipboardItems_)
-        {
-            item.Checked = settings_.Clipboard == mode;
-        }
-        foreach (var (mode, item) in indicatorItems_)
-        {
-            item.Checked = settings_.CaptureIndicator == mode;
-        }
-        mouseItem_.Checked = settings_.CaptureMouse;
+        mouseVrItem_.ShortcutKeyDisplayString = settings_.MouseVrHotkey;
         mouseVrItem_.Checked = settings_.MouseInVr;
-        foreach (var (mode, item) in autoItems_)
-        {
-            item.Checked = settings_.AutoCapture == mode;
-        }
-        syncLayoutItem_.Checked = settings_.SyncLayout;
-        foreach (var (tag, item) in uiLanguageItems_)
-        {
-            item.Checked = settings_.UiLanguage == tag;
-        }
-        foreach (var (value, item) in languageItems_)
-        {
-            item.Checked = settings_.LanguageHotkey == value;
-            item.Enabled = settings_.SyncLayout;
-        }
-        autostartItem_.Checked = Autostart.Enabled;
+        settingsWindow_?.ShowValues();
         var tip = capture_.Capturing ? Ui.T("tip.capturing") : "FrameBridge: " + state;
         tray_.Text = tip.Length > 63 ? tip[..63] : tip;
     }
@@ -642,6 +623,7 @@ sealed class TrayApp : ApplicationContext
         capture_.Dispose();
         clipboard_.Dispose();
         link_.Dispose();
+        settingsWindow_?.Dispose();
         tray_.Dispose();
         base.ExitThreadCore();
     }

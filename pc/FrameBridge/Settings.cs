@@ -14,13 +14,17 @@ enum AutoCaptureMode { Off, ExceptStream, Always }
 sealed class Settings
 {
     public string Host { get; set; } = ""; // the Frame's address; asked for when empty
+    // The Frame's name on the network, as "Find" saw it: each connection looks
+    // for it first and follows it to a new address. Empty for an address the
+    // user typed, which is used as it is.
+    public string FrameName { get; set; } = "";
     public string User { get; set; } = "steamos";
     public int Port { get; set; } = 22;
     // Empty: OpenSSH's default keys and ~/.ssh/config.
     public string IdentityFile { get; set; } = "";
     public string SshPath { get; set; } = DefaultSsh();
     public string AgentCommand { get; set; } = "~/.local/bin/framebridge-agent";
-    public ClipboardMode Clipboard { get; set; } = ClipboardMode.Off;
+    public ClipboardMode Clipboard { get; set; } = ClipboardMode.Both;
     // Turns capture on and off: while on, every physical key goes to the Frame.
     public string CaptureHotkey { get; set; } = "Ctrl+Alt+F12";
     // Capture takes the mouse too: the PC's pointer stays put and moves,
@@ -71,6 +75,9 @@ sealed class Settings
         return File.Exists(system) ? system : "ssh";
     }
 
+    [JsonIgnore]
+    public static bool Exists => File.Exists(FilePath);
+
     public static Settings Load()
     {
         try
@@ -96,6 +103,20 @@ sealed class Settings
         var temporary = FilePath + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(this, Options));
         File.Move(temporary, FilePath, true);
+    }
+
+    // Options every ssh and scp to the Frame shares. With a name, the Frame's
+    // host key is remembered under it rather than under its address, so a new
+    // address from the router is no new host to ssh. accept-new trusts a host
+    // seen for the first time only; a changed key still fails.
+    public List<string> HostKeyOptions()
+    {
+        var options = new List<string> { "-o", "StrictHostKeyChecking=accept-new" };
+        if (FrameName.Length > 0)
+        {
+            options.AddRange(new[] { "-o", "HostKeyAlias=framebridge-" + FrameName, "-o", "CheckHostIP=no" });
+        }
+        return options;
     }
 
     public static string ModeName(ClipboardMode mode) => mode switch

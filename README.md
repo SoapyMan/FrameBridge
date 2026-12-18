@@ -1,109 +1,184 @@
-# FrameBridge: the PC's keyboard, mouse and clipboard for the Steam Frame
+# FrameBridge
 
 **English** | [Русский](README.ru.md)
 
-Type on the Frame with the PC's physical keyboard, use the PC's mouse there and sync the clipboard between the PC and the Frame. Everything goes through your own SSH key: no port is opened on the Frame and no password is stored anywhere.
+The PC's keyboard, mouse and clipboard for the Steam Frame. Type on the Frame with your physical keyboard, point at the SteamVR dashboard with your mouse, and copy and paste between the PC and the headset.
 
-Keys reach the Frame through a virtual keyboard (uinput), so every shortcut such as Ctrl+A works. The language follows the Windows layout: while capturing, the agent sets the same layout on the Frame's X servers, and Alt+Shift cycles through the languages installed in Windows. When the headset comes off, keyboard and mouse go back to the PC. When a keyboard opens on the Frame (SteamVR's stock keyboard or the Full Keyboard panel), the helper captures the PC's keyboard by itself and lets it go when that keyboard closes. Full Keyboard stays unmodified: the agent watches it through the public OpenVR API.
+- **Keyboard.** Every key and shortcut works, Ctrl+A and Alt+Tab included. The Frame types in the language of your Windows layout, and Alt+Shift switches it.
+- **Mouse.** In VR the mouse aims a laser at the dashboard and overlays, like a controller; on the desktop, in a stream or in 2D apps it moves the pointer. The side button opens and closes the dashboard.
+- **Clipboard.** Text copied on the PC can be pasted on the Frame and back, in either direction or both.
+- **Hands-free.** When a keyboard opens on the Frame (SteamVR's own or the Full Keyboard panel), the PC keyboard switches to the Frame by itself and comes back when it closes. Taking the headset off gives keyboard and mouse back to the PC.
+- **Private.** It connects over SSH with a key of its own: no port is opened on the Frame, no password is stored, and typed keys and clipboard contents are never logged.
 
-## What's inside
+## Contents
 
-```
-  protocol/   the protocol in dependency-free C11: can be embedded in any keyboard
-  agent/      framebridge-agent for the Frame: keyboard and mouse through uinput, X11 clipboard,
-              X layout (setxkbmap), keyboard and headset through OpenVR, session over stdio
-  driver/     SteamVR driver for the Frame (recommended): the virtual keyboard and mouse, and a controller
-              whose laser the PC's mouse aims
-  pc/         FrameBridge for Windows: tray icon, keyboard and mouse capture, clipboard, ssh
-  packaging/  the Frame's AppImage and the PC's installer (build.ps1 in frame/ and windows/), icons
-  tools/      agent_probe.py: checks the agent from the PC, types nothing
-  docs/       protocol.md (wire format), commit_messages.md (commit rules)
-  third_party/openvr/  OpenVR 2.15.6 header and its license (BSD); SteamVR supplies the library
-```
+- [What you need](#what-you-need)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Settings](#settings)
+- [If something doesn't work](#if-something-doesnt-work)
+- [Uninstalling](#uninstalling)
+- [For developers](#for-developers)
+- [Credits and license](#credits-and-license)
 
-How it fits together:
+## What you need
 
-```
-FrameBridge.exe (tray) ──ssh -T steamos@frame ~/.local/bin/framebridge-agent──► framebridge-agent
-     keys (evdev), clipboard,          ⇄  clipboard, status,           ├─ /dev/uinput → Gamescope / KWin
-     layout                               Frame keyboard open,      ├─ CLIPBOARD on X :0 and :1
-                                          headset on/off            ├─ setxkbmap on X :0 and :1
-                                                                    └─ OpenVR: SteamVR keyboard events,
-                                                                       org.framekeyboard.panel visibility,
-                                                                       headset activity
-```
-
-Modularity:
-- The agent's mouse sits behind the `MouseSink` interface (`agent/src/mouse_sink.hpp`) and the protocol carries relative motion, so the receiver decides what it moves: the system pointer (`UInputMouse`) or the SteamVR laser of FrameBridge's driver (`LaserMouse`, over the driver's socket `$XDG_RUNTIME_DIR/framebridge-laser.sock`).
-- The agent takes keys through the `KeySink` interface (`agent/src/key_sink.hpp`). Another keyboard can speak the same protocol directly: take `protocol/framebridge_protocol.{h,c}`.
-- `VrKeyboard` (`agent/src/vr_keyboard.{hpp,cpp}`) watches keyboards opening. It loads SteamVR's `libopenvr_api.so` at run time, so the agent runs without SteamVR and never starts it.
-- The clipboard sits behind the `Clipboard` interface (`agent/src/clipboard.hpp`). There is an X11 implementation (Gamescope); a Wayland one can be added for the Desktop mode.
+- Windows 10 or 11 (x64) on the PC.
+- A Steam Frame in Developer Mode, on the same network as the PC.
+- The FrameBridge installer from the [releases page](https://github.com/SoapyMan/FrameBridge/releases): `FrameBridge-<version>-setup.exe`. It carries what the Frame needs as well.
 
 ## Installation
 
-### 1. SSH on the Frame (once)
+1. **Turn on Developer Mode on the Frame:** Steam Settings → System → Enable Developer Mode ([Valve's guide](https://partner.steamgames.com/doc/steamhardware/steamframe/setup)). It lets the PC reach the Frame over SSH.
+2. **Install FrameBridge on the PC:** run `FrameBridge-<version>-setup.exe`. It installs for the current user, needs no administrator rights or .NET runtime, and can start FrameBridge when you sign in to Windows. If Windows' OpenSSH client is missing, it offers to add it.
+3. **Set up the Frame.** At the first start the "Set up the Frame…" window opens (later it's in the tray menu) and looks for your Frame on the network. Press "Set up". When it asks, open **Steam Settings → Developer → Pair new host** on the Frame and approve the request from `framebridge@<your PC>` in the headset. FrameBridge then installs its part on the Frame and checks the connection.
+4. **Restart SteamVR on the Frame** so it loads FrameBridge's driver.
 
-The PC starts the agent on the Frame over SSH, which comes with the Frame's Developer Mode ([Valve's guide](https://partner.steamgames.com/doc/steamhardware/steamframe/setup)):
+The window shows each step with its state: the SSH client in Windows, key login to the Frame, FrameBridge on the Frame and the connection. "Set up" only does what's missing, "Reinstall on the Frame" installs again and "Check" checks again. FrameBridge also offers the window by itself when the Frame refuses its key, lacks FrameBridge or has an older version, so an update on the PC carries over to the Frame.
 
-1. On the Frame: **Steam Settings → System → Enable Developer Mode**.
-2. Then either pair from the PC without a password (step 2, "Pair new host"), or, in the **Developer** section that appears, near the bottom: **Set User Password**, the password of the user `steamos`.
+<details>
+<summary>Other ways to connect</summary>
 
-The password stays yours: the PC asks for it once, in ssh's own console window, to put its key on the Frame, and then logs in with the key. As the Frame's address, use its host name (**Steam Settings → System → Hostname**, `frame` by default) if your network resolves it, or its IP address from your router.
+- **A password instead of pairing.** On the Frame, in the Developer section: Set User Password (the user is `steamos`). If pairing doesn't work, FrameBridge opens a console window where ssh asks for that password once to put its key on the Frame. FrameBridge never sees the password.
+- **The address by hand.** "Find" only sees Frames in Developer Mode on the same network. Otherwise type the Frame's IP address from your router, or its name (Steam Settings → System → Hostname) if your network resolves it. A typed address is used as it is, while a Frame found with "Find" is looked for again at every connection, so a new address from the router changes nothing.
+- **Install from the Frame itself.** `FrameBridge-<version>-aarch64.AppImage` (on the releases page, and in the installer's `frame` folder) installs the same agent and driver. Opened on the Frame's desktop it shows what's installed, offers "Install or update" and "Remove", and shows the Frame's address; in a terminal it takes `--install`, `--uninstall` and `--status`.
 
-### 2. FrameBridge on the PC
+</details>
 
-Run `FrameBridge-<version>-setup.exe`. It installs for the current user without administrator rights and needs no .NET runtime; it can also turn on starting at Windows sign-in. FrameBridge reaches the Frame with Windows' own OpenSSH client; when it's missing, the installer offers to add it (Windows asks for administrator rights).
+**Developer Mode stays on** while you use FrameBridge: it reaches the Frame through it. Developer Mode also lets devices on your network in over SSH (with a paired key or the password, if you set one), adb and remote desktop, so keep the Frame on networks you trust and choose a strong password if you set one.
 
-At the first start "Set up the Frame…" opens (later it's in the tray menu; the helper also offers it when the Frame refuses the key, lacks FrameBridge or has an older one). The window shows four steps with their state: the SSH client in Windows, key login to the Frame, FrameBridge on the Frame (version and driver) and the connection (and whether SteamVR has loaded the driver). Enter the address and press "Set up": it does only what is missing. "Reinstall on the Frame" installs again, "Check" checks again. The helper:
+What ends up on the Frame: `~/.local/bin/framebridge-agent`, and the SteamVR driver in `~/.local/share/framebridge`, registered with SteamVR through `vrpathreg`. Nothing in SteamVR's or Steam's own folders changes, and nothing runs as a service: the PC starts the agent for the length of its SSH session.
 
-- "Find" next to the address looks for Frames in Developer Mode on the local network (Valve's devkit service `_steamos-devkit._tcp` over mDNS) and fills in the address and user; it runs by itself while no address is set;
-- checks the login by key; when it fails, makes a key of its own (`%USERPROFILE%\.ssh\framebridge_rsa`) and puts it on the Frame without a password: on the Frame open **Steam Settings → Developer → Pair new host** and approve the request from `framebridge@<your PC>` there. Valve's devkit service then turns SSH on and adds the key. When that service doesn't answer, a console window opens instead where ssh asks for the Frame's password once to add the key to `~/.ssh/authorized_keys`;
-- copies the Frame package to the Frame, installs `~/.local/bin/framebridge-agent` and the SteamVR driver into `~/.local/share/framebridge`, registers the driver (`vrpathreg adddriver`; nothing in SteamVR's or Steam's own folders changes) and deletes the package;
-- reconnects and shows whether the connection works.
+## Usage
 
-Restart SteamVR on the Frame so it loads the driver. SteamVR's compositor reads keyboards and mice only when it starts. Without the driver the agent makes its own virtual devices on every connection, and a connection that comes after SteamVR has started (a reconnect, the PC waking up) types nowhere until SteamVR restarts. The driver makes the keyboard and mouse when SteamVR starts and keeps them while it runs; the agent types through it. It also lets the mouse aim a laser at the SteamVR dashboard and overlays, as a controller does.
+FrameBridge lives in the tray. Its icon is grey without a connection, blue when connected and orange while the keyboard types on the Frame. The tray menu turns capture and "Mouse in VR" on and off; everything else is in "Settings…".
 
-The agent is not a service and doesn't start by itself: the helper starts it for the length of its SSH session. The helper lives in the tray and reconnects by itself while the Frame sleeps or is out of reach.
+| Keys | What they do |
+|---|---|
+| `Ctrl+Alt+F12` | the keyboard (and mouse) to the Frame and back; also "Type on the Frame" in the tray menu, which either mouse button opens |
+| `Ctrl+Alt+F11` | "Mouse in VR" on and off: the laser or the Frame's pointer |
+| `Alt+Shift` | the next Windows language, while the keyboard is on the Frame |
+| the mouse's side (back) button | opens and closes the dashboard, with "Mouse in VR" on |
 
-Settings are in `%APPDATA%\FrameBridge\settings.json` ("Open settings…" in the menu):
+### Keyboard
+
+- While capturing, every key goes to the Frame and Windows sees none of them, Win, Alt+Tab and Ctrl+Esc included. Only Ctrl+Alt+Del and Win+L stay with Windows. Volume and media keys stay on the PC.
+- A banner "The keyboard types on the Frame" stays on the screen with a hint on how to get the keyboard back. It takes no focus and lets clicks through. "Show capture" in the settings switches it to a Windows notification or the tray icon only.
+- The Frame repeats held keys by itself. Keys typed by software (Steam streaming, Apollo or Sunshine) are never captured, so nothing loops.
+- Capture ends by itself when the connection is lost, when Windows locks or switches user, when the headset comes off and when FrameBridge exits. Each time the Frame is told to release every key.
+
+### Language
+
+- With "Type on the Frame in the Windows layout's language" (on by default) the Frame types in the layout of the active Windows window, so Cyrillic and other languages come from the physical keys, and shortcuts such as Ctrl+A work as usual.
+- While capturing, Windows doesn't see Alt+Shift, so FrameBridge catches it and cycles through the languages installed in Windows; Alt and Shift themselves still reach the Frame. Ctrl+Shift, Win+Space or Ctrl+Space can be chosen instead under "Language while capturing". The current language shows on the banner.
+- When capture ends, the Frame gets its own layout back, and the Windows window switches to the language last typed in.
+- While capturing, Full Keyboard typed with lasers gives the chosen language's characters too.
+
+### Mouse
+
+- The mouse is captured with the keyboard; "Capture the mouse too" in the settings turns that off. The Windows pointer stays put while motion, buttons and the wheel go to the Frame, and it returns where it was when capture ends.
+- **"Mouse in VR" on** (default): the mouse aims a laser. It shows up where you look when capture starts and when "Mouse in VR" is turned on; the left, right and middle buttons click, the wheel scrolls, and the side button opens the dashboard even when it is hidden. The laser takes the dashboard's pointer from the controllers by itself, and a controller's trigger takes it back. The real controllers keep both hands.
+- **"Mouse in VR" off:** the mouse moves the Frame's pointer, for the desktop, a stream or 2D apps.
+- The dashboard drags windows and the theater screen by your gaze, not by the laser, and windows in VR space can't be dragged with it. After such a drag the laser points where you look.
+- If the mouse feels too fast or too slow, change "Sensitivity" in the settings.
+
+### Capture when a keyboard opens on the Frame
+
+The setting of that name:
+- **Yes, except over a stream** (default): when SteamVR's keyboard or Full Keyboard opens on the Frame, the PC keyboard (not the mouse) goes to the Frame, and it comes back when that keyboard closes. A keyboard opened for a Steam stream from this PC is skipped: there the PC types itself.
+- **Always**: the same, streams included.
+- **No, hotkey only.**
+
+A capture started by hand doesn't end when the Frame's keyboard closes. While the headset is off, a keyboard opening doesn't start capture.
+
+### Clipboard
+
+The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → PC only" or "Don't sync".
+- Text copied on the PC becomes the Frame's clipboard at once, for Steam and for apps. Text copied in an app on the Frame lands on the PC.
+- Copies that password managers mark as private never go to the Frame. While syncing to the PC is off, the Frame's clipboard isn't read at all.
+- Text only, up to 1 MiB. The Frame's desktop mode isn't covered yet.
+
+## Settings
+
+"Settings…" in the tray menu opens the settings window. A change there applies at once; a hotkey is set by clicking its field and pressing the keys. The settings are kept in `%APPDATA%\FrameBridge\settings.json` ("Settings file…"); restart FrameBridge after editing that file by hand.
 
 | Key | Default | What it is |
 |---|---|---|
-| `Host`, `User`, `Port` | empty, `steamos`, `22` | the Frame's address; the helper asks for `Host` when it is empty (also "Frame address…" in the menu) |
-| `IdentityFile` | empty | path to the key; empty: OpenSSH's keys and `~/.ssh/config` |
+| `Host`, `User`, `Port` | empty, `steamos`, `22` | the Frame's address ("Set up the Frame…") |
+| `FrameName` | empty | the Frame's name as "Find" saw it, looked for at every connection; empty for a typed address |
+| `IdentityFile` | empty | the SSH key, set by "Set up the Frame…"; empty: OpenSSH's own keys and `~/.ssh/config` |
 | `SshPath` | `C:\Windows\System32\OpenSSH\ssh.exe` | which ssh to run |
 | `AgentCommand` | `~/.local/bin/framebridge-agent` | the command on the Frame |
-| `Clipboard` | `Off` | `Off` / `ToFrame` / `ToPc` / `Both` (also in the menu) |
-| `CaptureHotkey` | `Ctrl+Alt+F12` | turns keyboard capture on and off |
-| `CaptureMouse` | `true` | capture the mouse along with the keyboard (also in the menu) |
+| `Clipboard` | `Both` | `Off` / `ToFrame` / `ToPc` / `Both` |
+| `CaptureHotkey` | `Ctrl+Alt+F12` | keyboard capture on and off |
+| `CaptureMouse` | `true` | capture the mouse with the keyboard |
 | `MouseSensitivity` | `1.0` | multiplier for mouse motion on the Frame |
-| `MouseInVr`, `MouseVrHotkey` | `true`, `Ctrl+Alt+F11` | the mouse aims the SteamVR laser where the driver is installed, and the hotkey that switches it (empty for none; also "Mouse in VR" in the menu) |
-| `LanguageHotkey` | `alt+shift` | switches language while capturing: `alt+shift` / `ctrl+shift` / `win+space` / `ctrl+space` / `none` (also in the menu) |
-| `UiLanguage` | empty | interface language: `en`, `ru` or another one from `languages`; empty: as in Windows (also in the menu) |
-| `SyncLayout` | `true` | type on the Frame in the Windows layout (also in the menu) |
-| `AutoCapture` | `ExceptStream` | capture when a keyboard opens on the Frame: `ExceptStream` / `Always` / `Off` (also in the menu) |
+| `MouseInVr`, `MouseVrHotkey` | `true`, `Ctrl+Alt+F11` | the laser instead of the pointer, and its hotkey (empty for none) |
+| `LanguageHotkey` | `alt+shift` | `alt+shift` / `ctrl+shift` / `win+space` / `ctrl+space` / `none` |
+| `SyncLayout` | `true` | type on the Frame in the Windows layout |
+| `AutoCapture` | `ExceptStream` | `ExceptStream` / `Always` / `Off` |
 | `KeepMediaKeysOnPc` | `true` | volume and media keys stay on the PC |
-| `CaptureIndicator` | `Overlay` | how capture shows: `Overlay` (banner on screen), `Notification` (Windows notification), `Off` (tray icon only; also in the menu) |
-| `IndicatorPosition` | `TopCenter` | where the banner is: `TopCenter`, `BottomCenter`, `TopRight`, `BottomRight` |
+| `CaptureIndicator` | `Overlay` | `Overlay` (banner), `Notification`, `Off` (tray icon only) |
+| `IndicatorPosition` | `TopCenter` | `TopCenter`, `BottomCenter`, `TopRight`, `BottomRight` |
+| `UiLanguage` | empty | interface language: `en`, `ru` or another from `languages`; empty: as Windows |
 
-Restart the helper after editing the file.
+**Interface language.** FrameBridge comes in English and Russian and follows Windows unless "Interface language" says otherwise. The strings are in `pc/FrameBridge/Languages/<tag>.json`, flat JSON of key → text. To add a language without rebuilding, put such a file (for example `de.json`) into `%APPDATA%\FrameBridge\languages` and restart FrameBridge; missing keys show in English, and a file named after a built-in language adds to and overrides its strings.
 
-Connection log: `%LOCALAPPDATA%\FrameBridge\framebridge.log`. It holds neither typed keys nor clipboard contents.
+## If something doesn't work
 
-### 3. On the Frame alone (optional)
+- **"Find" finds nothing.** Developer Mode must be on, and the Frame awake and on the same network as the PC (guest networks and "client isolation" keep them apart). Type the IP address by hand.
+- **The Frame got a new address.** A Frame found with "Find" is found again by itself. For a typed address, open "Set up the Frame…" and press "Find".
+- **The Frame refuses the key.** Press "Set up" again and approve the pairing in the headset, or set a password in the Developer section and type it in the ssh window.
+- **Keys or the mouse do nothing after a reconnect.** The driver isn't loaded: restart SteamVR on the Frame. "Set up the Frame…" shows under "Connection" whether SteamVR has loaded it.
+- **The log** is `%LOCALAPPDATA%\FrameBridge\framebridge.log` ("Open log…"). It holds neither typed keys nor clipboard contents.
+- **What the Frame sees:** `ssh steamos@<frame-ip> '~/.local/bin/framebridge-agent --watch-vr-keyboard 60'` prints for a minute when keyboards open and close, what the headset is doing and who holds the dashboard pointer.
 
-`FrameBridge-<version>-aarch64.AppImage` (the PC installer keeps it in its `frame` folder) installs the same agent and driver from the Frame itself. Opened on the Frame's desktop it shows what is installed, offers "Install or update" and "Remove", and shows the Frame's address; when SSH is off, it points to Developer Mode or turns sshd on from Konsole. In a terminal: `--install`, `--uninstall`, `--status`.
+## Uninstalling
 
-### Building from source
+- **PC:** remove FrameBridge in Windows' installed apps. It first offers to remove FrameBridge from the Frame too: the agent, the SteamVR driver and this PC's key (`%USERPROFILE%\.ssh\framebridge_rsa`, also from the Frame's `~/.ssh/authorized_keys`). For that the Frame must be on and in Developer Mode. Then it asks whether to delete the settings and the log.
+- **Frame alone:** open the AppImage on the Frame and choose "Remove", or run it with `--uninstall`. From the source tree: `ssh steamos@<frame-ip> rm ~/.local/bin/framebridge-agent` and `.\driver\deploy.ps1 -Frame steamos@<frame-ip> -Unregister`.
 
-The packages (PowerShell on the PC, key login to the Frame; the Frame builds at idle priority with one job, so VR keeps running smoothly, in a temporary folder that is removed afterwards):
+## For developers
+
+### What's inside
+
+```
+  protocol/     the protocol in dependency-free C11: can be embedded in any keyboard
+  agent/        framebridge-agent for the Frame: keys and pointer, X11 clipboard, X layout (setxkbmap),
+                keyboards and headset through OpenVR, session over stdio
+  driver/       SteamVR driver for the Frame: the virtual keyboard and mouse, and the mouse laser
+  pc/           FrameBridge for Windows: tray, keyboard and mouse capture, clipboard, ssh, setup window
+  packaging/    the Frame's AppImage and the PC's installer (build.ps1 in frame/ and windows/), icons
+  tools/        agent_probe.py: checks the agent from the PC, types nothing
+  docs/         protocol.md (wire format), commit_messages.md (commit rules)
+  third_party/  OpenVR 2.15.6 header (BSD) and the AppImage runtime's license (MIT)
+```
+
+```
+FrameBridge.exe (tray) ──ssh -T steamos@frame ~/.local/bin/framebridge-agent──► framebridge-agent
+     keys (evdev), mouse,           ⇄  clipboard, status,        ├─ driver socket → keyboard, mouse, laser
+     clipboard, settings                Frame keyboard open,      ├─ CLIPBOARD on X :0 and :1
+                                        headset on/off            ├─ setxkbmap on X :0 and :1
+                                                                  └─ OpenVR: keyboard events,
+                                                                     org.framekeyboard.panel, headset
+```
+
+- **The driver owns the input devices.** SteamVR's compositor reads keyboards and mice only when it starts, so devices made later would type nowhere. The driver makes "FrameBridge Keyboard" and "FrameBridge Mouse" when SteamVR loads it and keeps them across agent reconnects. The agent sends keys, pointer motion and laser commands over the driver's socket `$XDG_RUNTIME_DIR/framebridge-laser.sock`; without the driver it makes its own uinput devices.
+- **The laser** is a SteamVR controller with the treadmill role, so the real controllers keep both hands. Its own input profile binds trigger, b and x to clicks, the joystick to scrolling, system to the dashboard, and `a` only to taking the dashboard pointer.
+- **Interfaces.** Keys go through `KeySink` (`agent/src/key_sink.hpp`), the mouse through `MouseSink` (`agent/src/mouse_sink.hpp`; the protocol carries relative motion, so the receiver decides what it moves) and the clipboard through `Clipboard` (`agent/src/clipboard.hpp`; X11 now, Wayland can be added). Another keyboard can speak the protocol directly with `protocol/framebridge_protocol.{h,c}`.
+- **OpenVR** is loaded at run time from SteamVR (`VrKeyboard`, `agent/src/vr_keyboard.{hpp,cpp}`), so the agent runs without SteamVR and never starts it.
+- **Setup** (`pc/FrameBridge/SetupDialog.cs`, `FrameDiscovery.cs`) finds Frames through Valve's devkit service (`_steamos-devkit._tcp` over mDNS) and pairs through its `/register` on port 32000.
+
+### Building
+
+The Frame builds its own binaries: the scripts copy the sources to a temporary folder there, build at idle priority with one job (so VR keeps running smoothly) and remove the folder. They need PowerShell on the PC and key login to the Frame.
 
 ```powershell
 .\packaging\frame\build.ps1 -Frame steamos@<frame-ip>   # dist\FrameBridge-<version>-aarch64.AppImage
 .\packaging\windows\build.ps1                          # dist\FrameBridge-<version>-setup.exe (.NET 8 SDK, Inno Setup 6)
 ```
 
-For development, straight onto the Frame, without packages:
+For development, straight onto the Frame:
 
 ```powershell
 .\agent\deploy.ps1 -Frame steamos@<frame-ip> -SelfTest
@@ -111,63 +186,21 @@ For development, straight onto the Frame, without packages:
 dotnet build .\pc\FrameBridge -c Release
 ```
 
-`-SelfTest` also makes the agent create a virtual keyboard, grab it exclusively and check that a key press arrives; nothing is typed into applications. `-Unregister` takes the driver away again. A `dotnet build` helper needs the .NET 8 Desktop Runtime.
+`-SelfTest` makes the agent create a virtual keyboard, grab it exclusively and check that a key press arrives; nothing is typed into applications. `-Unregister` takes the driver away again. A FrameBridge from `dotnet build` needs the .NET 8 Desktop Runtime.
 
-### Interface language
-
-The helper's menu, banner and notifications come in English and Russian. By default the language follows Windows; change it with "Interface language" in the menu. The strings are in `pc/FrameBridge/Languages/<tag>.json`: flat JSON of key → text, where `language.name` is the language's own name. To add a language without rebuilding, put such a file into `%APPDATA%\FrameBridge\languages` (for example `de.json`) and restart the helper. A key missing from a translation shows in English. A file named after a built-in language adds to and overrides its strings.
-
-## Usage
-
-- **Keyboard capture** turns on and off with the hotkey (`Ctrl+Alt+F12`), a left click on the tray icon or the menu. While capturing, the icon is orange and every physical key goes to the Frame: Windows doesn't see them, Win, Alt+Tab and Ctrl+Esc included. Only Ctrl+Alt+Del and Win+L stay with Windows: they are its secure combinations.
-- **The mouse** is captured with the keyboard (turn that off with "Capture the mouse too"). The Windows pointer freezes in the middle of the screen while motion, buttons (side ones included) and the wheel go to the Frame. When capture ends, the pointer goes back where it was. While the mouse is captured the tray icon can't be clicked: end capture with the hotkey.
-- On the Frame the mouse moves the system pointer: in the Desktop mode, in a stream and in 2D applications. With the laser driver installed (step 3) and "Mouse in VR" on (`Ctrl+Alt+F11` switches it, capturing or not) it aims a laser instead: the first motion shows it where you look, motion turns it, the left, right and middle buttons click, the wheel scrolls, and the side (back) button shows and hides the dashboard, even when it is hidden and no laser shows. The laser is SteamVR's treadmill, not a hand, so the real controllers keep both hands; it takes the dashboard's pointer from them by itself and never clicks while doing so. When it goes (capture off), press a controller's trigger to take the pointer back. The dashboard moves dragged windows and the theater screen by your gaze, not by the laser, and windows in the VR space can't be dragged with it; after a drag that turned your head, the laser points where you look.
-- If the mouse is too fast or too slow on the Frame (Windows and the Frame each add their own acceleration), change `MouseSensitivity`.
-- While capturing, a banner "The keyboard types on the Frame" stays on the screen with the mouse pointer, with a hint on how to get the keyboard back. It takes no focus and lets mouse clicks through. When capture ends, "The keyboard is back on the PC" shows for a second, and "Lost the Frame" when the connection drops. Instead of the banner you can choose a Windows notification or the tray icon only ("Show capture" in the menu).
-- Capture ends by itself when the connection to the Frame is lost, when Windows locks or switches user, and when the helper exits. Each time the Frame is told to release every key.
-- Keys typed by software (Steam streaming, or Apollo/Sunshine for the Frame, for example) are never captured, so nothing loops.
-- The Frame repeats held keys by itself; the PC sends no auto-repeat.
-
-**Capture when a keyboard opens on the Frame** (the menu of that name):
-- *Yes, except over a stream* (default): when SteamVR's stock keyboard or the Full Keyboard panel opens on the Frame, only the PC's keyboard is captured (the mouse stays on the PC); when it closes, capture ends. A keyboard opened for a Steam stream from the PC is skipped: there the PC types itself.
-- *Always*: the same, streams included.
-- *No, hotkey only*: no automatic capture.
-- A capture started by hand doesn't end when the Frame's keyboard closes.
-- The agent learns about the stock keyboard from SteamVR's global events and about Full Keyboard from the visibility of its overlay `org.framekeyboard.panel`. Full Keyboard in replacement mode closes the stock keyboard right after it opens, so the agent reports a close only after 0.3 s, and capture doesn't flicker. The agent reads no keyboard text.
-
-**Language on the Frame** (the menu of that name):
-- *Same as the Windows layout* (on by default): while capturing, the Frame types in the layout of the active Windows window. The agent sets it on the Frame's X servers (`setxkbmap` on `:0` and `:1`), so Cyrillic and other languages come from the physical keys and shortcuts such as Ctrl+A work as usual.
-- While the keyboard is captured, Windows doesn't see Alt+Shift, so the helper catches it and cycles through the languages installed in Windows. Alt and Shift themselves still go to the Frame. The combination can be changed in the menu: Ctrl+Shift, Win+Space or Ctrl+Space (with the last two the Space doesn't reach the Frame). The current language shows on the banner and in the status line.
-- When capture ends, the agent gives the Frame its own layout back (as it also does when the connection drops), and the PC window switches to the language last typed in.
-- While capturing with a language other than English, Full Keyboard typed with lasers gives that language's characters too: it types through the same layout.
-
-**Headset off.** The agent watches the headset's activity in SteamVR: the headset is off as soon as SteamVR no longer sees a user wearing it (activity level `Idle`, right after taking it off on the Frame). The helper then releases keyboard and mouse and shows "Headset off". While the headset is off, a keyboard opening on the Frame doesn't start capture; the hotkey still works.
-
-- You can check that the events arrive without the helper: `ssh steamos@<frame-ip> '~/.local/bin/framebridge-agent --watch-vr-keyboard 60'` prints keyboards opening and closing and the headset's activity changes for a minute.
-
-**Clipboard** (the "Clipboard" menu):
-- *PC → Frame*: what you copy on the PC becomes the Frame's clipboard at once, both in Steam (`:0`) and in applications (`:1`).
-- *Frame → PC*: what you copy in an application on the Frame lands in the PC's clipboard. Full Keyboard's own transient writes (character-by-character input over Moonlight, dictation pastes) are skipped.
-- Copies that password managers mark as private (`ExcludeClipboardContentFromMonitorProcessing` and the like) never go to the Frame.
-- While syncing to the PC is off, the agent doesn't read the Frame's clipboard at all.
-- Text only, up to 1 MiB. The Desktop mode's clipboard isn't supported yet.
-- Text from the PC stays in the Frame's clipboard while the SSH session lives (that is, while the helper runs) or until something else is copied on the Frame.
-
-## Checking without typing
+### Checking without typing
 
 ```powershell
 python .\tools\agent_probe.py steamos@<frame-ip>
 ```
 
-The script starts two agents with `--keys none` (keys go nowhere), sends key presses and checks the clipboard round trip. This **overwrites the Frame's clipboard once**.
+It starts two agents with `--keys none` (keys go nowhere), sends key presses and checks the clipboard round trip. This **overwrites the Frame's clipboard once**.
 
-## Uninstalling
+The wire format is in [docs/protocol.md](docs/protocol.md).
 
-On the Frame: open the AppImage and choose "Remove" (or run it with `--uninstall`), or from the source tree:
+## Credits and license
 
-```powershell
-ssh steamos@<frame-ip> rm ~/.local/bin/framebridge-agent
-.\driver\deploy.ps1 -Frame steamos@<frame-ip> -Unregister
-```
+- [Frametop](https://github.com/Frametop/frametop) showed the treadmill-role laser, and [Frame Control](https://github.com/saphid/frame-control) the devkit service's discovery and pairing; FrameBridge's code for both is its own.
+- The OpenVR header is Valve's (BSD), and the AppImage runtime is AppImage's type2-runtime (MIT); see [third_party](third_party/README.md).
 
-On the PC: remove FrameBridge in Windows' installed apps; it then asks whether to delete the settings (`%APPDATA%\FrameBridge`) and the log (`%LOCALAPPDATA%\FrameBridge`) too. For a `dotnet build` helper, turn autostart off in the menu, exit it and delete those folders yourself. The key `%USERPROFILE%\.ssh\framebridge_rsa` stays: delete it too, and its line in the Frame's `~/.ssh/authorized_keys`, if you no longer need it.
+FrameBridge is under the [MIT license](LICENSE).

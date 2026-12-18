@@ -19,7 +19,7 @@
 //   mbutton <evdev> 0|1, mmove <dx> <dy>, mwheel <v> <h>   the system pointer
 // The rest drive the laser, on SteamVR's next frame:
 //   show 0|1           the controller is connected and tracked, or not
-//   center             straight ahead is where the head looks now
+//   center             points where the head looks now
 //   aim <yaw> <pitch>  degrees from straight ahead (yaw left +, pitch up +)
 //   move <dyaw> <dpitch>
 //   trigger 0|1        left click
@@ -147,7 +147,8 @@ class LaserController : public vr::ITrackedDeviceServerDriver {
             }
         } else if (line == "center") {
             yaw0_ = head_yaw_;
-            yaw_ = pitch_ = 0;
+            yaw_ = 0;
+            pitch_ = head_pitch_;
         } else if (std::sscanf(line.c_str(), "aim %lf %lf", &a, &b) == 2) {
             yaw_ = a * pi / 180;
             pitch_ = b * pi / 180;

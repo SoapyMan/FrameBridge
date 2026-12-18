@@ -102,6 +102,13 @@ void LaserMouse::show() {
     }
 }
 
+// Shown, or brought back, where the wearer looks: at capture and at a
+// switch to the laser, before any motion.
+void LaserMouse::wake() {
+    show();
+    command("center");
+}
+
 void LaserMouse::move(int dx, int dy) {
     show();
     char line[64];

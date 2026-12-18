@@ -38,8 +38,12 @@ en.NoSsh=FrameBridge connects to the Frame with Windows' OpenSSH client, which i
 ru.NoSsh=FrameBridge подключается к Frame через клиент OpenSSH из Windows, а он не установлен.%n%nУстановить его сейчас? Windows спросит права администратора. Это можно сделать и позже в «Настроить Frame…».
 en.NoSshStill=The OpenSSH client is still missing. Add it in Settings → Apps → Optional features, or later in "Set up the Frame…".
 ru.NoSshStill=Клиент OpenSSH всё ещё не установлен. Добавьте его в Параметры → Приложения → Дополнительные компоненты или позже в «Настроить Frame…».
-en.RemoveSettings=Also delete FrameBridge's settings and log?%n%n%1%n%2%n%nThe SSH key %3 is kept: it is still in the Frame's authorized_keys.
-ru.RemoveSettings=Удалить и настройки и журнал FrameBridge?%n%n%1%n%2%n%nSSH-ключ %3 остаётся: он всё ещё записан в authorized_keys на Frame.
+en.RemoveFrame=Remove FrameBridge from the Frame too: its agent, its SteamVR driver and this PC's key?%n%nThe Frame must be on and in Developer Mode.
+ru.RemoveFrame=Удалить FrameBridge и с Frame: агент, драйвер SteamVR и ключ доступа этого ПК?%n%nFrame должен быть включён и в режиме разработчика.
+en.RemoveFrameFailed=The Frame couldn't be reached, so FrameBridge stays on it. To remove it later, open FrameBridge's AppImage on the Frame and choose "Remove".
+ru.RemoveFrameFailed=Не удалось связаться с Frame, и FrameBridge на нём остался. Чтобы удалить его позже, откройте AppImage FrameBridge на Frame и выберите «Удалить».
+en.RemoveSettings=Also delete FrameBridge's settings and log?%n%n%1%n%2
+ru.RemoveSettings=Удалить и настройки и журнал FrameBridge?%n%n%1%n%2
 
 [Tasks]
 Name: "autostart"; Description: "{cm:Autostart}"
@@ -98,20 +102,32 @@ begin
     MsgBox(CustomMessage('NoSshStill'), mbInformation, MB_OK);
 end;
 
-// After the files are gone: offer to delete the settings (%APPDATA%) and the
-// log (%LOCALAPPDATA%) too. A silent uninstall keeps them.
+// Before the files go: offer to take FrameBridge off the Frame, through the
+// FrameBridge.exe still here. After: offer to delete the settings (%APPDATA%)
+// and the log (%LOCALAPPDATA%) too. A silent uninstall does neither.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Settings, Logs, Key: String;
+  Settings, Logs: String;
+  Code: Integer;
 begin
-  if CurUninstallStep <> usPostUninstall then
-    Exit;
   Settings := ExpandConstant('{userappdata}\FrameBridge');
   Logs := ExpandConstant('{localappdata}\FrameBridge');
-  Key := ExpandConstant('{%USERPROFILE}\.ssh\framebridge_rsa');
-  if UninstallSilent or not (DirExists(Settings) or DirExists(Logs)) then
+  if UninstallSilent then
     Exit;
-  if MsgBox(FmtMessage(CustomMessage('RemoveSettings'), [Settings, Logs, Key]), mbConfirmation, MB_YESNO) = IDYES then
+  if CurUninstallStep = usUninstall then
+  begin
+    if FileExists(Settings + '\settings.json') and
+       (MsgBox(CustomMessage('RemoveFrame'), mbConfirmation, MB_YESNO) = IDYES) and
+       Exec(ExpandConstant('{app}\FrameBridge.exe'), '--remove-from-frame', '', SW_HIDE, ewWaitUntilTerminated, Code) and
+       (Code = 1) then
+      MsgBox(CustomMessage('RemoveFrameFailed'), mbInformation, MB_OK);
+    Exit;
+  end;
+  if CurUninstallStep <> usPostUninstall then
+    Exit;
+  if not (DirExists(Settings) or DirExists(Logs)) then
+    Exit;
+  if MsgBox(FmtMessage(CustomMessage('RemoveSettings'), [Settings, Logs]), mbConfirmation, MB_YESNO) = IDYES then
   begin
     DelTree(Settings, True, True, True);
     DelTree(Logs, True, True, True);

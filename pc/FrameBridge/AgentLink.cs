@@ -33,6 +33,9 @@ sealed class AgentLink : IDisposable
     public event Action<PanelState>? PanelReceived;
     // Whether the Frame's headset is on, when that changes.
     public event Action<bool>? HeadsetReceived;
+    // The named Frame was found at another address. Raised from the link's
+    // thread; the session goes on there either way.
+    public event Action<string>? AddressFound;
 
     public LinkState State => state_;
     public string AgentInfo { get; private set; } = "";
@@ -111,6 +114,19 @@ sealed class AgentLink : IDisposable
             ? argument
             : "\"" + argument.Replace("\"", "\\\"") + "\"";
 
+    // The address to try: where the named Frame answers now, or the saved
+    // one when it isn't heard (Developer Mode off, another network, asleep).
+    public static string Locate(Settings settings)
+    {
+        if (settings.FrameName.Length == 0)
+        {
+            return settings.Host;
+        }
+        var frames = FrameDiscovery.FindAsync(TimeSpan.FromSeconds(1.5)).GetAwaiter().GetResult();
+        var frame = frames.FirstOrDefault(found => string.Equals(found.Name, settings.FrameName, StringComparison.OrdinalIgnoreCase));
+        return frame?.Address ?? settings.Host;
+    }
+
     void Session()
     {
         var settings = settings_();
@@ -119,18 +135,25 @@ sealed class AgentLink : IDisposable
             return; // nowhere to go until the user names the Frame
         }
         SetState(LinkState.Connecting);
+        var host = Locate(settings);
+        if (host != settings.Host)
+        {
+            Log.Write("link: the Frame is at a new address");
+            AddressFound?.Invoke(host);
+        }
         var arguments = new List<string>
         {
             "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
             "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3",
             "-p", settings.Port.ToString(),
         };
+        arguments.AddRange(settings.HostKeyOptions());
         if (!string.IsNullOrWhiteSpace(settings.IdentityFile))
         {
             arguments.Add("-i");
             arguments.Add(settings.IdentityFile);
         }
-        arguments.Add($"{settings.User}@{settings.Host}");
+        arguments.Add($"{settings.User}@{host}");
         arguments.Add(settings.AgentCommand);
         var info = new ProcessStartInfo(settings.SshPath, string.Join(' ', arguments.Select(Quote)))
         {
@@ -164,7 +187,7 @@ sealed class AgentLink : IDisposable
             var line = ReadLine(output);
             if (line == null || !line.StartsWith("OK 2 "))
             {
-                Log.Write("link: no agent at " + settings.Host + (line != null ? ": " + line : ""));
+                Log.Write("link: no agent at " + host + (line != null ? ": " + line : ""));
                 // 127: the shell on the Frame found no such command.
                 if (line == null && process.WaitForExit(3000))
                 {

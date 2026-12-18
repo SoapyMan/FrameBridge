@@ -29,6 +29,7 @@ class LaserMouse : public MouseSink {
     void wheel(int vertical, int horizontal) override;
     bool button(std::uint16_t code, bool down) override;
     void release_all() override;
+    void wake() override;
     std::string name() const override { return "laser"; }
 
     static std::string socket_path();

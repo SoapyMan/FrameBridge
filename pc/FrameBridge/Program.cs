@@ -18,6 +18,23 @@ static class Program
             image.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
             return;
         }
+        if (args.Length >= 2 && args[0] == "--settings-preview")
+        {
+            // The settings window into a PNG, as --indicator-preview does.
+            ApplicationConfiguration.Initialize();
+            Ui.Load(args.Length > 2 ? args[2] : "");
+            using var window = new SettingsWindow(new PreviewSettingsActions());
+            window.Show();
+            Application.DoEvents();
+            using var image = new Bitmap(window.Width, window.Height);
+            window.DrawToBitmap(image, new Rectangle(Point.Empty, window.Size));
+            image.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
+            return;
+        }
+        if (args.Length == 1 && args[0] == "--remove-from-frame")
+        {
+            Environment.Exit(FrameRemoval.Run());
+        }
         using var single = new Mutex(true, @"Local\FrameBridge.SingleInstance", out var first);
         if (!first)
         {

@@ -81,6 +81,9 @@ sealed class KeyboardCapture : IDisposable
     }
 
     public void SetHotkey(Hotkey hotkey) => hotkey_ = hotkey;
+    // The settings window records a new hotkey: the current ones pass
+    // through as ordinary keys meanwhile.
+    public bool HotkeysPaused { get; set; }
     // Null: no such hotkey.
     public void SetMouseVrHotkey(Hotkey? hotkey) => mouseVrHotkey_ = hotkey;
 
@@ -199,11 +202,11 @@ sealed class KeyboardCapture : IDisposable
         }
 
         // The hotkeys toggle capture and Mouse in VR.
-        if (key.vkCode == hotkey_.Vk && TakeHotkey(hotkey_, ref hotkeyHeld_, up, HotkeyPressed))
+        if (!HotkeysPaused && key.vkCode == hotkey_.Vk && TakeHotkey(hotkey_, ref hotkeyHeld_, up, HotkeyPressed))
         {
             return 1;
         }
-        if (mouseVrHotkey_ is { } mouseVr && key.vkCode == mouseVr.Vk &&
+        if (!HotkeysPaused && mouseVrHotkey_ is { } mouseVr && key.vkCode == mouseVr.Vk &&
             TakeHotkey(mouseVr, ref mouseVrHeld_, up, MouseVrHotkeyPressed))
         {
             return 1;

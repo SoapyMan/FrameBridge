@@ -18,6 +18,9 @@ class MouseSink {
     virtual void wheel(int vertical, int horizontal) = 0;
     virtual bool button(std::uint16_t code, bool down) = 0;
     virtual void release_all() = 0;
+    // The PC's mouse has just been captured for this sink: one that shows
+    // something where the wearer looks (the laser) shows it now.
+    virtual void wake() {}
     virtual std::string name() const = 0;
 };
 
