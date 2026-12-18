@@ -23,6 +23,7 @@ interface ISettingsActions
     void SendClipboardNow();
     void SetIndicatorMode(IndicatorMode mode);
     void SetIndicatorPosition(IndicatorPosition position);
+    void SetVrBanner(bool on);
     void SetUiLanguage(string tag);
     void SetAutostart(bool on);
     void OpenSetup();
@@ -58,6 +59,7 @@ sealed class SettingsWindow : Form
     ComboBox clipboard_ = Choice();
     ComboBox indicator_ = Choice();
     ComboBox position_ = Choice();
+    CheckBox vrBanner_ = new();
     ComboBox uiLanguage_ = Choice();
     CheckBox autostart_ = new();
 
@@ -126,6 +128,7 @@ sealed class SettingsWindow : Form
         clipboard_ = Choice();
         indicator_ = Choice();
         position_ = Choice();
+        vrBanner_ = new CheckBox { AutoSize = true, Text = Ui.T("settings.vr_banner") };
         uiLanguage_ = Choice();
         autostart_ = new CheckBox { AutoSize = true, Text = Ui.T("menu.autostart") };
 
@@ -169,7 +172,7 @@ sealed class SettingsWindow : Form
         {
             position_.Items.Add(Ui.T(key));
         }
-        body_.Controls.Add(Group("menu.indicator", Row(indicator_, position_)));
+        body_.Controls.Add(Group("menu.indicator", Row(indicator_, position_), vrBanner_));
 
         var system = Ui.Available.FirstOrDefault(language => language.Tag == Ui.SystemTag).Name ?? "English";
         uiTags_ = new List<string> { "" };
@@ -220,6 +223,7 @@ sealed class SettingsWindow : Form
             indicator_.SelectedIndex = Array.FindIndex(IndicatorModes, item => item.Mode == settings.CaptureIndicator);
             position_.SelectedIndex = Array.FindIndex(Positions, item => item.Position == settings.IndicatorPosition);
             position_.Enabled = settings.CaptureIndicator == IndicatorMode.Overlay;
+            vrBanner_.Checked = settings.VrBanner;
             uiLanguage_.SelectedIndex = Math.Max(0, uiTags_.IndexOf(settings.UiLanguage));
             autostart_.Checked = Autostart.Enabled;
         }
@@ -267,6 +271,7 @@ sealed class SettingsWindow : Form
         When(clipboard_, () => actions_.SetClipboardMode(ClipboardModes[clipboard_.SelectedIndex].Mode));
         When(indicator_, () => actions_.SetIndicatorMode(IndicatorModes[indicator_.SelectedIndex].Mode));
         When(position_, () => actions_.SetIndicatorPosition(Positions[position_.SelectedIndex].Position));
+        When(vrBanner_, () => actions_.SetVrBanner(vrBanner_.Checked));
         When(uiLanguage_, () =>
         {
             var tag = uiTags_[uiLanguage_.SelectedIndex];
@@ -459,6 +464,7 @@ sealed class PreviewSettingsActions : ISettingsActions
     public void SendClipboardNow() { }
     public void SetIndicatorMode(IndicatorMode mode) { }
     public void SetIndicatorPosition(IndicatorPosition position) { }
+    public void SetVrBanner(bool on) { }
     public void SetUiLanguage(string tag) { }
     public void SetAutostart(bool on) { }
     public void OpenSetup() { }

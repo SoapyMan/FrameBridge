@@ -37,7 +37,7 @@
   "tip.capturing": "FrameBridge: the keyboard types on the Frame",
   "banner.keyboard": "⌨  The keyboard types on the Frame",
   "banner.keyboard_mouse": "⌨  Keyboard and mouse control the Frame",
-  "banner.keyboard.detail": "{0} or click the tray icon to give it back to the PC",
+  "banner.keyboard.detail": "{0} gives it back to the PC",
   "banner.keyboard_mouse.detail": "{0} gives keyboard and mouse back to the PC",
   "banner.headset_off": "Headset off",
   "banner.headset_off.detail": "Keyboard and mouse are back on the PC",
@@ -126,5 +126,9 @@
   "settings.sync_layout": "Type on the Frame in the Windows layout's language",
   "setup.steamvr.ask": "SteamVR on the Frame loads FrameBridge's driver when it starts. Restart SteamVR now?\n\nThe picture in the headset goes away for a few seconds, and apps running in VR close.",
   "setup.steamvr.restarting": "Restarting SteamVR on the Frame…",
-  "setup.steamvr.failed": "SteamVR couldn't be restarted from here: restart it on the Frame."
+  "setup.steamvr.failed": "SteamVR couldn't be restarted from here: restart it on the Frame.",
+  "settings.vr_banner": "Also in the headset",
+  "banner.mouse_vr.on": "Mouse in VR: the laser",
+  "banner.mouse_vr.off": "Mouse in VR off: the Frame's pointer",
+  "banner.mouse_vr.detail": "{0} to switch"
 }

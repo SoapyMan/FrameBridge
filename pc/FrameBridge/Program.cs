@@ -29,6 +29,8 @@ static class Program
             using var image = new Bitmap(window.Width, window.Height);
             window.DrawToBitmap(image, new Rectangle(Point.Empty, window.Size));
             image.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
+            using var banner = CaptureIndicator.RenderCapturingForVr("Ctrl+Alt+F12", true, "RU");
+            banner.Save(Path.ChangeExtension(args[1], ".vr.png"), System.Drawing.Imaging.ImageFormat.Png);
             return;
         }
         if (args.Length == 1 && args[0] == "--remove-from-frame")

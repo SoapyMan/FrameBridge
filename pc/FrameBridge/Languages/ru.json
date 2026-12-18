@@ -37,7 +37,7 @@
   "tip.capturing": "FrameBridge: клавиатура печатает во Frame",
   "banner.keyboard": "⌨  Клавиатура печатает во Frame",
   "banner.keyboard_mouse": "⌨  Клавиатура и мышь управляют Frame",
-  "banner.keyboard.detail": "{0} или клик по значку в трее — вернуть ПК",
+  "banner.keyboard.detail": "{0} — вернуть ПК",
   "banner.keyboard_mouse.detail": "{0} — вернуть клавиатуру и мышь ПК",
   "banner.headset_off": "Шлем снят",
   "banner.headset_off.detail": "Клавиатура и мышь снова на ПК",
@@ -126,5 +126,9 @@
   "settings.sync_layout": "Печатать во Frame на языке раскладки Windows",
   "setup.steamvr.ask": "SteamVR на Frame загружает драйвер FrameBridge при запуске. Перезапустить SteamVR сейчас?\n\nИзображение в шлеме пропадёт на несколько секунд, а запущенные в VR приложения закроются.",
   "setup.steamvr.restarting": "Перезапускаю SteamVR на Frame…",
-  "setup.steamvr.failed": "Не удалось перезапустить SteamVR отсюда: перезапустите его на Frame."
+  "setup.steamvr.failed": "Не удалось перезапустить SteamVR отсюда: перезапустите его на Frame.",
+  "settings.vr_banner": "И в шлеме",
+  "banner.mouse_vr.on": "Мышь в VR: лазер",
+  "banner.mouse_vr.off": "Мышь в VR выключена: указатель Frame",
+  "banner.mouse_vr.detail": "{0} — переключить"
 }

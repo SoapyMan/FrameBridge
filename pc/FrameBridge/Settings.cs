@@ -55,6 +55,8 @@ sealed class Settings
     // screen, a Windows notification, or nothing but the orange tray icon.
     public IndicatorMode CaptureIndicator { get; set; } = IndicatorMode.Overlay;
     public IndicatorPosition IndicatorPosition { get; set; } = IndicatorPosition.TopCenter;
+    // The capture banner in the headset too, below the wearer's gaze.
+    public bool VrBanner { get; set; } = true;
 
     [JsonIgnore]
     public static string Folder => Path.Combine(

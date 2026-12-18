@@ -24,6 +24,11 @@ constexpr double retry_seconds = 5;
 // only after this long, so that swap doesn't release the PC's keyboard.
 constexpr double close_delay_seconds = 0.3;
 constexpr const char* panel_key = "org.framekeyboard.panel";
+constexpr const char* banner_key = "org.framebridge.capture";
+// Where the banner hangs, relative to the headset: centred, a little below
+// the gaze and far enough to read without refocusing.
+constexpr float banner_metres_wide = 0.32f;
+constexpr float banner_down = -0.16f, banner_ahead = -0.8f;
 
 vr::IVRSystem* system_of(void* p) { return static_cast<vr::IVRSystem*>(p); }
 
@@ -98,6 +103,7 @@ void VrKeyboard::connect(double now) {
     }
     connected_ = true;
     std::cerr << "framebridge-agent: watching SteamVR's keyboard\n";
+    banner_dirty_ = !banner_rgba_.empty(); // a new SteamVR has none of ours
 }
 
 void VrKeyboard::disconnect() {
@@ -107,9 +113,59 @@ void VrKeyboard::disconnect() {
     connected_ = false;
     system_ = overlay_ = nullptr;
     panel_ = 0;
+    banner_ = 0; // SteamVR drops an application's overlays with it
     steam_ = {};
     // Without SteamVR nobody knows: never a reason to release, nor to keep.
     activity_ = -1;
+}
+
+void VrKeyboard::set_banner(int width, int height, std::vector<unsigned char> rgba) {
+    banner_width_ = width;
+    banner_height_ = height;
+    banner_rgba_ = std::move(rgba);
+    banner_dirty_ = true;
+    apply_banner();
+}
+
+void VrKeyboard::apply_banner() {
+    if (!banner_dirty_ || !connected_ || !overlay_ || banner_failed_) {
+        return;
+    }
+    banner_dirty_ = false;
+    auto* overlay = static_cast<vr::IVROverlay*>(overlay_);
+    if (banner_rgba_.empty()) {
+        if (banner_) {
+            overlay->HideOverlay(banner_);
+        }
+        return;
+    }
+    if (!banner_) {
+        const auto error = overlay->CreateOverlay(banner_key, "FrameBridge", &banner_);
+        if (error != vr::VROverlayError_None) {
+            std::cerr << "framebridge-agent: no banner in VR: " << overlay->GetOverlayErrorNameFromEnum(error)
+                      << '\n';
+            banner_ = 0;
+            banner_failed_ = true;
+            return;
+        }
+        overlay->SetOverlayWidthInMeters(banner_, banner_metres_wide);
+        overlay->SetOverlaySortOrder(banner_, 100); // above the dashboard's own
+        // Follows the head: a row-major 3x4, identity rotation, so the
+        // banner faces the wearer.
+        vr::HmdMatrix34_t place{};
+        place.m[0][0] = place.m[1][1] = place.m[2][2] = 1;
+        place.m[1][3] = banner_down;
+        place.m[2][3] = banner_ahead;
+        overlay->SetOverlayTransformTrackedDeviceRelative(banner_, vr::k_unTrackedDeviceIndex_Hmd, &place);
+    }
+    // SteamVR copies the pixels into its own texture.
+    const auto error = overlay->SetOverlayRaw(banner_, banner_rgba_.data(), static_cast<std::uint32_t>(banner_width_),
+                                              static_cast<std::uint32_t>(banner_height_), 4);
+    if (error != vr::VROverlayError_None) {
+        std::cerr << "framebridge-agent: banner not shown: " << overlay->GetOverlayErrorNameFromEnum(error) << '\n';
+        return;
+    }
+    overlay->ShowOverlay(banner_);
 }
 
 std::optional<bool> VrKeyboard::is_dashboard_pointer(const char* serial) {
@@ -194,6 +250,7 @@ std::optional<VrKeyboard::State> VrKeyboard::poll(double now) {
     if (!connected_ && now >= next_try_) {
         connect(now);
     }
+    apply_banner();
     vr::VREvent_t event{};
     while (connected_ && system_of(system_)->PollNextEvent(&event, sizeof event)) {
         switch (event.eventType) {

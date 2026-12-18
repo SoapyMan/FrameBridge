@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace framebridge {
 
@@ -45,12 +46,17 @@ class VrKeyboard {
     std::optional<bool> is_dashboard_pointer(const char* serial);
     // Dashboard, pointer and each controller's hand, for --watch-vr-keyboard.
     std::string describe_pointer();
+    // A picture to show in front of the wearer, below their gaze, while the
+    // PC's keyboard is captured: RGBA rows, width * height * 4 bytes. Empty
+    // hides it. Kept, and shown again, across SteamVR restarts.
+    void set_banner(int width, int height, std::vector<unsigned char> rgba);
 
   private:
     bool load();
     void connect(double now);
     void disconnect();
     bool panel_visible(double now);
+    void apply_banner();
 
     void* library_{};
     bool load_failed_{};
@@ -67,6 +73,11 @@ class VrKeyboard {
     bool worn_changed_{};
     int activity_{-1};
     double next_worn_check_{};
+    std::uint64_t banner_{};             // our overlay, 0 until made
+    std::vector<unsigned char> banner_rgba_; // empty: hidden
+    int banner_width_{}, banner_height_{};
+    bool banner_dirty_{};  // the overlay doesn't show banner_rgba_ yet
+    bool banner_failed_{}; // SteamVR refused the overlay: not asked again
 };
 
 } // namespace framebridge

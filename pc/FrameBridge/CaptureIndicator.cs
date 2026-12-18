@@ -73,10 +73,66 @@ sealed class CaptureIndicator : Form
         persistent_ = true;
         hide_.Stop();
         // With the mouse captured the tray icon can't be clicked: only the hotkey helps.
+        var (title, detail) = CapturingText(hotkey, mouse, language);
+        Present(title, detail, Accent);
+    }
+
+    static (string Title, string Detail) CapturingText(string hotkey, bool mouse, string language)
+    {
         var tail = language.Length > 0 ? "  ·  " + language : "";
-        Present(Ui.T(mouse ? "banner.keyboard_mouse" : "banner.keyboard") + tail,
-                Ui.T(mouse ? "banner.keyboard_mouse.detail" : "banner.keyboard.detail", hotkey),
-                Accent);
+        return (Ui.T(mouse ? "banner.keyboard_mouse" : "banner.keyboard") + tail,
+                Ui.T(mouse ? "banner.keyboard_mouse.detail" : "banner.keyboard.detail", hotkey));
+    }
+
+    // The capture banner as a picture for the headset: the same look, at a
+    // fixed size that stays sharp at arm's length, rounded corners left
+    // transparent. Drawn with GDI+, which keeps the alpha channel that GDI
+    // text (TextRenderer) would clear.
+    public static Bitmap RenderCapturingForVr(string hotkey, bool mouse, string language)
+    {
+        var (title, detail) = CapturingText(hotkey, mouse, language);
+        return RenderForVr(title, detail, false);
+    }
+
+    // `calm`: the blue stripe of a passing message, not the orange of capture.
+    public static Bitmap RenderForVr(string title, string detail, bool calm)
+    {
+        const float scale = 2.5f;
+        using var titleFont = new Font("Segoe UI Semibold", 13f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var detailFont = new Font("Segoe UI", 9.5f * 4f / 3f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var probe = new Bitmap(1, 1);
+        SizeF titleSize, detailSize;
+        using (var measure = Graphics.FromImage(probe))
+        {
+            titleSize = measure.MeasureString(title, titleFont);
+            detailSize = measure.MeasureString(detail, detailFont);
+        }
+        var pad = (int)(16 * scale);
+        var stripe = (int)(6 * scale);
+        var width = (int)Math.Ceiling(Math.Max(titleSize.Width, detailSize.Width)) + pad * 2 + stripe;
+        var height = (int)Math.Ceiling(titleSize.Height + detailSize.Height) + pad;
+        var picture = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(picture);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        g.Clear(Color.Transparent);
+        using var shape = Rounded(new Rectangle(0, 0, width - 1, height - 1), (int)(10 * scale));
+        using (var background = new SolidBrush(Color.FromArgb(240, Background)))
+        {
+            g.FillPath(background, shape);
+        }
+        g.SetClip(shape);
+        using (var accent = new SolidBrush(calm ? Calm : Accent))
+        {
+            g.FillRectangle(accent, 0, 0, stripe, height);
+        }
+        g.ResetClip();
+        var left = pad + stripe - (int)(4 * scale);
+        using var white = new SolidBrush(Color.White);
+        using var grey = new SolidBrush(Color.FromArgb(200, 200, 205));
+        g.DrawString(title, titleFont, white, left, pad / 2f);
+        g.DrawString(detail, detailFont, grey, left, pad / 2f + titleSize.Height);
+        return picture;
     }
 
     public void ShowMessage(string title, string detail, int milliseconds, bool warning = false)

@@ -55,6 +55,10 @@ enum fbr_type {
      * Unknown keys are ignored. Known: clipboard=off|to-frame|to-pc|both,
      * layout=<XKB layout> (empty: the Frame's own again). */
     FBR_SETTINGS = 12,
+    /* client -> server: u16 width, u16 height (LE), then width * height
+     * RGBA pixels, rows top first: a picture the server shows in VR while
+     * the PC's keyboard is captured. Empty: hide it. */
+    FBR_BANNER = 13,
     /* server -> client: a keyboard is open on the Frame (docs/protocol.md):
      * u8 shown, u8 target (enum fbr_target), u8 typing_ok, UTF-8 language. */
     FBR_PANEL = 20,

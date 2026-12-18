@@ -21,6 +21,7 @@ static class Protocol
     public const byte MouseButton = 6;
     public const byte Clipboard = 10;
     public const byte Settings = 12;
+    public const byte Banner = 13;
     public const byte Panel = 20;
     public const byte Headset = 21;
     public const byte Status = 30;
@@ -56,6 +57,43 @@ static class Protocol
         BinaryPrimitives.WriteUInt16LittleEndian(payload, evdevButton);
         payload[2] = down ? (byte)1 : (byte)0;
         return Frame(MouseButton, payload);
+    }
+
+    // A picture to show in VR, or none (null): u16 width, u16 height, then
+    // RGBA rows. The bitmap is 32 bpp ARGB, which Windows keeps as BGRA.
+    public static byte[] BannerFrame(Bitmap? picture)
+    {
+        if (picture == null)
+        {
+            return Frame(Banner, ReadOnlySpan<byte>.Empty);
+        }
+        var payload = new byte[4 + picture.Width * picture.Height * 4];
+        BinaryPrimitives.WriteUInt16LittleEndian(payload, (ushort)picture.Width);
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(2), (ushort)picture.Height);
+        var bits = picture.LockBits(new Rectangle(0, 0, picture.Width, picture.Height),
+                                    System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                                    System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        try
+        {
+            var row = new byte[picture.Width * 4];
+            for (var y = 0; y < picture.Height; ++y)
+            {
+                System.Runtime.InteropServices.Marshal.Copy(bits.Scan0 + y * bits.Stride, row, 0, row.Length);
+                var at = 4 + y * row.Length;
+                for (var x = 0; x < row.Length; x += 4)
+                {
+                    payload[at + x] = row[x + 2];     // R
+                    payload[at + x + 1] = row[x + 1]; // G
+                    payload[at + x + 2] = row[x];     // B
+                    payload[at + x + 3] = row[x + 3]; // A
+                }
+            }
+        }
+        finally
+        {
+            picture.UnlockBits(bits);
+        }
+        return Frame(Banner, payload);
     }
 
     public static byte[] ClipboardFrame(ulong seq, string text)

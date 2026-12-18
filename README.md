@@ -64,6 +64,7 @@ FrameBridge lives in the tray. Its icon is grey without a connection, blue when 
 
 - While capturing, every key goes to the Frame and Windows sees none of them, Win, Alt+Tab and Ctrl+Esc included. Only Ctrl+Alt+Del and Win+L stay with Windows. Volume and media keys stay on the PC.
 - A banner "The keyboard types on the Frame" stays on the screen with a hint on how to get the keyboard back. It takes no focus and lets clicks through. "Show capture" in the settings switches it to a Windows notification or the tray icon only.
+- In the headset the same banner shows for two seconds below your gaze: when capture starts, when the language changes and, with its blue stripe, when "Mouse in VR" is switched. "Also in the headset" in the settings turns it off.
 - The Frame repeats held keys by itself. Keys typed by software (Steam streaming, Apollo or Sunshine) are never captured, so nothing loops.
 - Capture ends by itself when the connection is lost, when Windows locks or switches user, when the headset comes off and when FrameBridge exits. Each time the Frame is told to release every key.
 
@@ -120,6 +121,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
 | `KeepMediaKeysOnPc` | `true` | volume and media keys stay on the PC |
 | `CaptureIndicator` | `Overlay` | `Overlay` (banner), `Notification`, `Off` (tray icon only) |
 | `IndicatorPosition` | `TopCenter` | `TopCenter`, `BottomCenter`, `TopRight`, `BottomRight` |
+| `VrBanner` | `true` | the banner in the headset too |
 | `UiLanguage` | empty | interface language: `en`, `ru` or another from `languages`; empty: as Windows |
 
 **Interface language.** FrameBridge comes in English and Russian and follows Windows unless "Interface language" says otherwise. The strings are in `pc/FrameBridge/Languages/<tag>.json`, flat JSON of key → text. To add a language without rebuilding, put such a file (for example `de.json`) into `%APPDATA%\FrameBridge\languages` and restart FrameBridge; missing keys show in English, and a file named after a built-in language adds to and overrides its strings.

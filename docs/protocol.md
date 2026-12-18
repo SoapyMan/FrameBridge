@@ -29,6 +29,7 @@ A frame longer than the limit is a fatal error: the receiver closes the stream.
 | 6 | MOUSE_BUTTON | client → server | `u16` evdev button (`BTN_LEFT` 0x110 … `BTN_TASK` 0x117), `u8` value: 0 release, 1 press |
 | 10 | CLIPBOARD | both | `u64` sequence (LE), then UTF-8 text, no terminator |
 | 12 | SETTINGS | client → server | UTF-8 `key=value\n` lines |
+| 13 | BANNER | client → server | `u16` width, `u16` height, then width × height RGBA pixels, rows top first: shown in VR in front of the wearer until the next BANNER; empty: hide it |
 | 20 | PANEL | server → client | `u8` shown, `u8` target, `u8` typing possible, UTF-8 language short name (may be empty) |
 | 21 | HEADSET | server → client | `u8` worn |
 | 30 | STATUS | server → client | `u8` level (0 info, 1 warning, 2 error), UTF-8 text |

@@ -27,6 +27,9 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
     // capture the user started or ended by hand is theirs.
     bool autoCaptured_;
     readonly CaptureIndicator indicator_ = new();
+    // Takes the VR banner away after a few seconds: in the headset it would
+    // cover what the wearer looks at for the whole capture.
+    readonly System.Windows.Forms.Timer vrHide_ = new() { Interval = 2000 };
     ulong clipboardSeq_;
     string agentStatus_ = "";
 
@@ -70,6 +73,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
 
         indicator_.Position = settings_.IndicatorPosition;
         tray_ = new NotifyIcon { Icon = offline_, Visible = true, ContextMenuStrip = BuildMenu() };
+        vrHide_.Tick += (_, _) => HideVrBanner();
         tray_.MouseClick += (_, e) =>
         {
             // Either button opens the menu. NotifyIcon shows it only for the
@@ -260,6 +264,13 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         }
     }
 
+    public void SetVrBanner(bool on)
+    {
+        settings_.VrBanner = on;
+        settings_.Save();
+        SendVrBanner(capture_.Capturing);
+    }
+
     public void SetAutostart(bool on)
     {
         Autostart.Set(on);
@@ -279,6 +290,12 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         {
             new KeyValuePair<string, string>("mouse", Settings.MouseName(on)),
         }));
+        if (settings_.VrBanner)
+        {
+            using var picture = CaptureIndicator.RenderForVr(Ui.T(on ? "banner.mouse_vr.on" : "banner.mouse_vr.off"),
+                settings_.MouseVrHotkey.Length > 0 ? Ui.T("banner.mouse_vr.detail", settings_.MouseVrHotkey) : "", true);
+            ShowVrBanner(picture);
+        }
         UpdateUi();
     }
 
@@ -431,6 +448,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
     // `lost`: capture ended because the Frame went away, not by request.
     void Indicate(bool capturing, bool lost = false)
     {
+        SendVrBanner(capturing);
         var hotkey = settings_.CaptureHotkey;
         switch (settings_.CaptureIndicator)
         {
@@ -451,6 +469,32 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
                 lost ? ToolTipIcon.Warning : ToolTipIcon.Info);
             break;
         }
+    }
+
+    // The banner in the headset: drawn here, shown by the agent while
+    // capturing; the same picture whatever the screen banner's mode.
+    void SendVrBanner(bool capturing)
+    {
+        if (!capturing || !settings_.VrBanner)
+        {
+            HideVrBanner();
+            return;
+        }
+        using var picture = CaptureIndicator.RenderCapturingForVr(settings_.CaptureHotkey, mouse_.Capturing, LayoutName());
+        ShowVrBanner(picture);
+    }
+
+    void ShowVrBanner(Bitmap picture)
+    {
+        link_.Send(Protocol.BannerFrame(picture));
+        vrHide_.Stop();
+        vrHide_.Start();
+    }
+
+    void HideVrBanner()
+    {
+        vrHide_.Stop();
+        link_.Send(Protocol.BannerFrame(null));
     }
 
     IntPtr layout_; // the Windows layout the Frame types in while capturing
@@ -482,6 +526,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         var at = Array.IndexOf(installed, layout_);
         layout_ = installed[(at + 1) % installed.Length];
         SendLayout();
+        SendVrBanner(true);
         if (settings_.CaptureIndicator == IndicatorMode.Overlay)
         {
             indicator_.ShowCapturing(settings_.CaptureHotkey, mouse_.Capturing, LayoutName());
@@ -624,6 +669,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         clipboard_.Dispose();
         link_.Dispose();
         settingsWindow_?.Dispose();
+        vrHide_.Dispose();
         tray_.Dispose();
         base.ExitThreadCore();
     }
