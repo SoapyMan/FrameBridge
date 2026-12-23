@@ -31,8 +31,9 @@ sealed class AgentLink : IDisposable
     // Whether a keyboard is open on the Frame (SteamVR's or Full Keyboard's),
     // or None when the agent can't tell or went away.
     public event Action<PanelState>? PanelReceived;
-    // Whether the Frame's headset is on, when that changes.
-    public event Action<bool>? HeadsetReceived;
+    // Whether the Frame's headset is on, when that changes, and whether a
+    // controller was on then (true from an agent that doesn't say).
+    public event Action<bool, bool>? HeadsetReceived;
     // The named Frame was found at another address. Raised from the link's
     // thread; the session goes on there either way.
     public event Action<string>? AddressFound;
@@ -276,7 +277,7 @@ sealed class AgentLink : IDisposable
                                                  Encoding.UTF8.GetString(payload, 3, payload.Length - 3)));
             break;
         case Protocol.Headset when payload.Length >= 1:
-            HeadsetReceived?.Invoke(payload[0] != 0);
+            HeadsetReceived?.Invoke(payload[0] != 0, payload.Length < 2 || payload[1] != 0);
             break;
         case Protocol.Clipboard when payload.Length >= 8:
             ClipboardReceived?.Invoke(Encoding.UTF8.GetString(payload, 8, payload.Length - 8));

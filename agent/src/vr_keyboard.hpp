@@ -37,6 +37,8 @@ class VrKeyboard {
     std::optional<bool> worn() const { return worn_; }
     // The headset's change since the last call, if any.
     std::optional<bool> take_worn_change();
+    // Whether a motion controller is on, FrameBridge's own laser aside.
+    bool controllers_on() const;
     // SteamVR's activity level number, for --watch-vr-keyboard.
     int activity() const { return activity_; }
     bool connected() const { return connected_; }

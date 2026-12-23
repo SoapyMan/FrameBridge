@@ -12,6 +12,7 @@ interface ISettingsActions
     string FrameDescription { get; }
     void SetCaptureHotkey(string hotkey);
     void SetAutoCapture(AutoCaptureMode mode);
+    void SetHeadsetCapture(HeadsetCaptureMode mode);
     void SetSyncLayout(bool on);
     void SetLanguageHotkey(string value);
     void SetKeepMediaKeys(bool on);
@@ -49,6 +50,7 @@ sealed class SettingsWindow : Form
     Label frame_ = new();
     HotkeyBox captureHotkey_ = new(false);
     ComboBox auto_ = Choice();
+    ComboBox headset_ = Choice();
     CheckBox syncLayout_ = new();
     ComboBox languageHotkey_ = Choice();
     CheckBox media_ = new();
@@ -68,6 +70,12 @@ sealed class SettingsWindow : Form
         (AutoCaptureMode.ExceptStream, "menu.auto.except_stream"),
         (AutoCaptureMode.Always, "menu.auto.always"),
         (AutoCaptureMode.Off, "menu.auto.off"),
+    };
+    static readonly (HeadsetCaptureMode Mode, string Key)[] HeadsetModes =
+    {
+        (HeadsetCaptureMode.Off, "settings.headset.off"),
+        (HeadsetCaptureMode.ControllersOff, "settings.headset.controllers_off"),
+        (HeadsetCaptureMode.Always, "settings.headset.always"),
     };
     static readonly string[] LanguageHotkeys = { "alt+shift", "ctrl+shift", "win+space", "ctrl+space", "none" };
     static readonly (ClipboardMode Mode, string Key)[] ClipboardModes =
@@ -118,6 +126,7 @@ sealed class SettingsWindow : Form
         frame_ = new Label { AutoSize = true, Margin = new Padding(3, 8, 12, 3) };
         captureHotkey_ = new HotkeyBox(false);
         auto_ = Choice();
+        headset_ = Choice();
         syncLayout_ = new CheckBox { AutoSize = true, Text = Ui.T("settings.sync_layout") };
         languageHotkey_ = Choice();
         media_ = new CheckBox { AutoSize = true, Text = Ui.T("settings.media_keys") };
@@ -140,6 +149,10 @@ sealed class SettingsWindow : Form
         {
             auto_.Items.Add(Ui.T(key));
         }
+        foreach (var (_, key) in HeadsetModes)
+        {
+            headset_.Items.Add(Ui.T(key));
+        }
         foreach (var value in LanguageHotkeys)
         {
             languageHotkey_.Items.Add(value == "none" ? Ui.T("menu.layout.none") : Ui.T("menu.layout.hotkey", HotkeyName(value)));
@@ -147,6 +160,7 @@ sealed class SettingsWindow : Form
         body_.Controls.Add(Group("settings.group.keyboard",
             Labeled("settings.capture_hotkey", captureHotkey_),
             Labeled("menu.auto", auto_),
+            Labeled("settings.headset", headset_),
             syncLayout_,
             Labeled("settings.language_hotkey", languageHotkey_),
             media_));
@@ -211,6 +225,7 @@ sealed class SettingsWindow : Form
             frame_.Text = actions_.FrameDescription;
             captureHotkey_.Hotkey = settings.CaptureHotkey;
             auto_.SelectedIndex = Array.FindIndex(AutoModes, item => item.Mode == settings.AutoCapture);
+            headset_.SelectedIndex = Array.FindIndex(HeadsetModes, item => item.Mode == settings.HeadsetCapture);
             syncLayout_.Checked = settings.SyncLayout;
             languageHotkey_.SelectedIndex = Math.Max(0, Array.IndexOf(LanguageHotkeys, settings.LanguageHotkey));
             languageHotkey_.Enabled = settings.SyncLayout;
@@ -262,6 +277,7 @@ sealed class SettingsWindow : Form
         mouseVrHotkey_.Changed += () => actions_.SetMouseVrHotkey(mouseVrHotkey_.Hotkey);
         mouseVrHotkey_.Editing += actions_.PauseHotkeys;
         When(auto_, () => actions_.SetAutoCapture(AutoModes[auto_.SelectedIndex].Mode));
+        When(headset_, () => actions_.SetHeadsetCapture(HeadsetModes[headset_.SelectedIndex].Mode));
         When(syncLayout_, () => actions_.SetSyncLayout(syncLayout_.Checked));
         When(languageHotkey_, () => actions_.SetLanguageHotkey(LanguageHotkeys[languageHotkey_.SelectedIndex]));
         When(media_, () => actions_.SetKeepMediaKeys(media_.Checked));
@@ -453,6 +469,7 @@ sealed class PreviewSettingsActions : ISettingsActions
     public string FrameDescription => $"{Settings.FrameName} ({Settings.Host})";
     public void SetCaptureHotkey(string hotkey) { }
     public void SetAutoCapture(AutoCaptureMode mode) { }
+    public void SetHeadsetCapture(HeadsetCaptureMode mode) { }
     public void SetSyncLayout(bool on) { }
     public void SetLanguageHotkey(string value) { }
     public void SetKeepMediaKeys(bool on) { }

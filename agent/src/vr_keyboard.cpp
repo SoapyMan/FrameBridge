@@ -24,6 +24,8 @@ constexpr double retry_seconds = 5;
 // only after this long, so that swap doesn't release the PC's keyboard.
 constexpr double close_delay_seconds = 0.3;
 constexpr const char* panel_key = "org.framekeyboard.panel";
+// The serial our driver gives the mouse's laser, a controller to SteamVR.
+constexpr const char* laser_serial = "framebridge-laser";
 constexpr const char* banner_key = "org.framebridge.capture";
 // Where the banner hangs, relative to the headset: centred, a little below
 // the gaze and far enough to read without refocusing.
@@ -206,6 +208,25 @@ std::string VrKeyboard::describe_pointer() {
         }
     }
     return text;
+}
+
+bool VrKeyboard::controllers_on() const {
+    if (!connected_) {
+        return false;
+    }
+    auto* system = system_of(system_);
+    for (vr::TrackedDeviceIndex_t index = 1; index < vr::k_unMaxTrackedDeviceCount; ++index) {
+        if (system->GetTrackedDeviceClass(index) != vr::TrackedDeviceClass_Controller ||
+            !system->IsTrackedDeviceConnected(index)) {
+            continue;
+        }
+        char serial[64]{};
+        system->GetStringTrackedDeviceProperty(index, vr::Prop_SerialNumber_String, serial, sizeof serial, nullptr);
+        if (std::string(serial) != laser_serial) {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::optional<bool> VrKeyboard::take_worn_change() {

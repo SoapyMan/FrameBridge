@@ -92,6 +92,15 @@ The setting of that name:
 
 A capture started by hand doesn't end when the Frame's keyboard closes. While the headset is off, a keyboard opening doesn't start capture.
 
+### Capture when the headset goes on
+
+"Capture when the headset goes on" in the settings takes the keyboard and mouse as soon as you put the headset on, as the hotkey does:
+- **No** (default).
+- **When the controllers are off**: only if no controller is on at that moment.
+- **Always.**
+
+The hotkey still gives them back, and taking the headset off does too.
+
 ### Clipboard
 
 The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → PC only" or "Don't sync".
@@ -118,6 +127,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
 | `LanguageHotkey` | `alt+shift` | `alt+shift` / `ctrl+shift` / `win+space` / `ctrl+space` / `none` |
 | `SyncLayout` | `true` | type on the Frame in the Windows layout |
 | `AutoCapture` | `ExceptStream` | `ExceptStream` / `Always` / `Off` |
+| `HeadsetCapture` | `Off` | capture when the headset goes on: `Off` / `ControllersOff` / `Always` |
 | `KeepMediaKeysOnPc` | `true` | volume and media keys stay on the PC |
 | `CaptureIndicator` | `Overlay` | `Overlay` (banner), `Notification`, `Off` (tray icon only) |
 | `IndicatorPosition` | `TopCenter` | `TopCenter`, `BottomCenter`, `TopRight`, `BottomRight` |

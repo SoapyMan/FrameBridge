@@ -57,7 +57,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         capture_.SetLanguageHotkey(settings_.LanguageHotkey);
         capture_.LanguageSwitched += NextLayout;
         link_.PanelReceived += panel => ui_.Post(_ => OnPanel(panel), null);
-        link_.HeadsetReceived += worn => ui_.Post(_ => OnHeadset(worn), null);
+        link_.HeadsetReceived += (worn, controllers) => ui_.Post(_ => OnHeadset(worn, controllers), null);
         link_.AddressFound += address => ui_.Post(_ =>
         {
             settings_.Host = address; // kept for when the Frame isn't heard
@@ -207,6 +207,13 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         UpdateUi();
     }
 
+    public void SetHeadsetCapture(HeadsetCaptureMode mode)
+    {
+        settings_.HeadsetCapture = mode;
+        settings_.Save();
+        UpdateUi();
+    }
+
     public void SetSyncLayout(bool on)
     {
         settings_.SyncLayout = on;
@@ -340,13 +347,26 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
     }
 
     bool headsetOff_; // the Frame says its headset is off
+    bool? lastWorn_;  // what it last said, kept while the link is down
+    DateTime lostAt_ = DateTime.MaxValue; // when the link went down, if it is
 
     // Nobody types into a headset lying on the desk: its keyboard and mouse
     // come back to the PC, and a keyboard opening there doesn't take them.
-    void OnHeadset(bool worn)
+    void OnHeadset(bool worn, bool controllers)
     {
+        // A reconnection repeats what was known: only a headset last seen
+        // off, never seen or long out of reach (asleep) has just gone on.
+        var wentOn = worn && (lastWorn_ != true || DateTime.UtcNow - lostAt_ > TimeSpan.FromMinutes(1));
+        lastWorn_ = worn;
+        lostAt_ = DateTime.MaxValue;
         headsetOff_ = !worn;
-        Log.Write(worn ? "headset on" : "headset off");
+        Log.Write((worn ? "headset on" : "headset off") + (controllers ? ", controllers on" : ", controllers off"));
+        if (wentOn && !capture_.Capturing &&
+            (settings_.HeadsetCapture == HeadsetCaptureMode.Always ||
+             (settings_.HeadsetCapture == HeadsetCaptureMode.ControllersOff && !controllers)))
+        {
+            SetCapture(true); // as by the hotkey: the mouse too, until released
+        }
         if (!worn && capture_.Capturing)
         {
             SetCapture(false);
@@ -587,6 +607,10 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
             autoCaptured_ = false;
             panel_ = PanelState.None;
             headsetOff_ = false;
+            if (lostAt_ == DateTime.MaxValue)
+            {
+                lostAt_ = DateTime.UtcNow;
+            }
             agentStatus_ = "";
         }
         UpdateUi();

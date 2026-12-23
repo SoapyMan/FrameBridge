@@ -130,5 +130,9 @@
   "settings.vr_banner": "Also in the headset",
   "banner.mouse_vr.on": "Mouse in VR: the laser",
   "banner.mouse_vr.off": "Mouse in VR off: the Frame's pointer",
-  "banner.mouse_vr.detail": "{0} to switch"
+  "banner.mouse_vr.detail": "{0} to switch",
+  "settings.headset": "Capture when the headset goes on",
+  "settings.headset.off": "No",
+  "settings.headset.controllers_off": "When the controllers are off",
+  "settings.headset.always": "Always"
 }

@@ -340,10 +340,12 @@ int Session::run() {
             }
             if (const auto worn = keyboard_->take_worn_change()) {
                 // HEADSET: the PC lets its keyboard and mouse go when it
-                // comes off.
-                std::cerr << "framebridge-agent: headset " << (*worn ? "on" : "off") << '\n';
-                const char payload = *worn ? 1 : 0;
-                if (!send(FBR_HEADSET, &payload, 1)) {
+                // comes off, and may take them when it goes on.
+                const bool controllers = keyboard_->controllers_on();
+                std::cerr << "framebridge-agent: headset " << (*worn ? "on" : "off") << ", controllers "
+                          << (controllers ? "on" : "off") << '\n';
+                const char payload[] = {static_cast<char>(*worn), static_cast<char>(controllers)};
+                if (!send(FBR_HEADSET, payload, sizeof payload)) {
                     release_all();
                     return 1;
                 }

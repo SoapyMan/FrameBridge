@@ -130,5 +130,9 @@
   "settings.vr_banner": "И в шлеме",
   "banner.mouse_vr.on": "Мышь в VR: лазер",
   "banner.mouse_vr.off": "Мышь в VR выключена: указатель Frame",
-  "banner.mouse_vr.detail": "{0} — переключить"
+  "banner.mouse_vr.detail": "{0} — переключить",
+  "settings.headset": "Захват при надевании шлема",
+  "settings.headset.off": "Нет",
+  "settings.headset.controllers_off": "При выключенных контроллерах",
+  "settings.headset.always": "Всегда"
 }

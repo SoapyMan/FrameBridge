@@ -8,6 +8,9 @@ enum ClipboardMode { Off, ToFrame, ToPc, Both }
 // keyboard (not its mouse), never, or not over a stream, where the PC's own
 // keys already reach the streamed computer.
 enum AutoCaptureMode { Off, ExceptStream, Always }
+// When the headset goes on: take the keyboard and mouse as the hotkey does,
+// never, always, or only while no controller is on.
+enum HeadsetCaptureMode { Off, ControllersOff, Always }
 
 // %APPDATA%\FrameBridge\settings.json. Holds no secrets: ssh authenticates with
 // the user's own key, as configured for OpenSSH.
@@ -41,6 +44,7 @@ sealed class Settings
     public string MouseVrHotkey { get; set; } = "Ctrl+Alt+F11";
     public static string MouseName(bool inVr) => inVr ? "laser" : "pointer";
     public AutoCaptureMode AutoCapture { get; set; } = AutoCaptureMode.ExceptStream;
+    public HeadsetCaptureMode HeadsetCapture { get; set; } = HeadsetCaptureMode.Off;
     // Switches language while capturing, through the layouts installed in
     // Windows: alt+shift, ctrl+shift, win+space, ctrl+space or none.
     public string LanguageHotkey { get; set; } = "alt+shift";
