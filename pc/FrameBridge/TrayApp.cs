@@ -27,6 +27,8 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
     // capture the user started or ended by hand is theirs.
     bool autoCaptured_;
     readonly CaptureIndicator indicator_ = new();
+    readonly ControlWindow control_;
+    bool exiting_;
     // Takes the VR banner away after a few seconds: in the headset it would
     // cover what the wearer looks at for the whole capture.
     readonly System.Windows.Forms.Timer vrHide_ = new() { Interval = 2000 };
@@ -74,6 +76,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         link_.ClipboardReceived += text => ui_.Post(_ => clipboard_.FromFrame(text), null);
         SystemEvents.SessionSwitch += (_, _) => ui_.Post(_ => SetCapture(false), null);
 
+        control_ = new ControlWindow(ExitThread);
         indicator_.Position = settings_.IndicatorPosition;
         tray_ = new NotifyIcon { Icon = offline_, Visible = true, ContextMenuStrip = BuildMenu() };
         vrHide_.Tick += (_, _) => HideVrBanner();
@@ -727,6 +730,11 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
 
     protected override void ExitThreadCore()
     {
+        if (exiting_)
+        {
+            return; // asked again, by the installer or Windows
+        }
+        exiting_ = true;
         capture_.SetCapturing(false);
         mouse_.SetCapturing(false);
         link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));

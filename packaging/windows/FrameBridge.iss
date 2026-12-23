@@ -86,6 +86,42 @@ begin
   end;
 end;
 
+// A running FrameBridge holds its files, and Windows' own way of closing
+// programs (CloseApplications) doesn't end 0.6.0: only its tray icon goes. So
+// it is asked through its hidden window, which 0.6.0 lacks, and otherwise
+// ended; the Frame releases every key when the connection goes.
+procedure StopFrameBridge;
+var
+  Window: HWND;
+  Code, Waited: Integer;
+begin
+  if not CheckForMutexes('Local\FrameBridge.SingleInstance') then
+    Exit;
+  Window := FindWindowByWindowName('FrameBridge.Control');
+  if Window <> 0 then
+  begin
+    PostMessage(Window, 16 { WM_CLOSE }, 0, 0);
+    Waited := 0;
+    while (Waited < 5000) and CheckForMutexes('Local\FrameBridge.SingleInstance') do
+    begin
+      Sleep(100);
+      Waited := Waited + 100;
+    end;
+  end;
+  if CheckForMutexes('Local\FrameBridge.SingleInstance') then
+  begin
+    Exec(ExpandConstant('{cmd}'), '/c taskkill /im FrameBridge.exe /f', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Sleep(500); // for Windows to let go of the file
+  end;
+end;
+
+// Before Setup looks for programs that use its files.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopFrameBridge;
+  Result := '';
+end;
+
 // After the files are in: offer to add the OpenSSH client when it's missing.
 procedure CurStepChanged(CurStep: TSetupStep);
 var
