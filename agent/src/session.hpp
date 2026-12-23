@@ -51,6 +51,9 @@ class Session {
     bool mouse_failed_{};
     bool mouse_laser_{true};
     bool mouse_captured_{}; // the PC's mouse goes to this session now
+    // The headset has just gone on: until then (seconds of this session) the
+    // laser stays where the wearer looks, as the head is still settling.
+    double centre_until_{};
     ClipboardMode mode_{ClipboardMode::Off};
     std::uint64_t clipboard_seq_{};
     VrKeyboard* keyboard_{};

@@ -79,7 +79,7 @@ FrameBridge lives in the tray. Its icon is grey without a connection, blue when 
 ### Mouse
 
 - The mouse is captured with the keyboard; "Capture the mouse too" in the settings turns that off. The Windows pointer stays put while motion, buttons and the wheel go to the Frame, and it returns where it was when capture ends.
-- **"Mouse in VR" on** (default): the mouse aims a laser. It shows up where you look when capture starts and when "Mouse in VR" is turned on; the left, right and middle buttons click, the wheel scrolls, and the side button opens the dashboard even when it is hidden. The laser takes the dashboard's pointer from the controllers by itself, and a controller's trigger takes it back. The real controllers keep both hands.
+- **"Mouse in VR" on** (default): the mouse aims a laser. It shows up where you look when capture starts and when "Mouse in VR" is turned on, and follows your gaze for the first two seconds after the headset goes on, until you move the mouse; the left, right and middle buttons click, the wheel scrolls, and the side button opens the dashboard even when it is hidden. The laser takes the dashboard's pointer from the controllers by itself, and a controller's trigger takes it back. The real controllers keep both hands.
 - **"Mouse in VR" off:** the mouse moves the Frame's pointer, for the desktop, a stream or 2D apps.
 - The dashboard drags windows and the theater screen by your gaze, not by the laser, and windows in VR space can't be dragged with it. After such a drag the laser points where you look.
 - If the mouse feels too fast or too slow, change "Sensitivity" in the settings.

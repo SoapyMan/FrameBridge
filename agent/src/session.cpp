@@ -220,8 +220,10 @@ bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_
         return true;
     case FBR_RELEASE_ALL:
         release_all();
+        mouse_captured_ = false; // a capture that starts says so next
         return true;
     case FBR_MOUSE_MOVE:
+        centre_until_ = 0; // the user aims now
         if (length >= 4) {
             if (auto* pointer = mouse()) {
                 pointer->move(static_cast<std::int16_t>(fbr_get_u16(payload)),
@@ -230,6 +232,7 @@ bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_
         }
         return true;
     case FBR_MOUSE_WHEEL:
+        centre_until_ = 0;
         if (length >= 4) {
             if (auto* pointer = mouse()) {
                 pointer->wheel(static_cast<std::int16_t>(fbr_get_u16(payload)),
@@ -238,6 +241,7 @@ bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_
         }
         return true;
     case FBR_MOUSE_BUTTON:
+        centre_until_ = 0;
         if (length >= 3) {
             if (auto* pointer = mouse()) {
                 pointer->button(fbr_get_u16(payload), payload[2] != 0);
@@ -369,6 +373,8 @@ int Session::run() {
             if (const auto worn = keyboard_->take_worn_change()) {
                 // HEADSET: the PC lets its keyboard and mouse go when it
                 // comes off, and may take them when it goes on.
+                constexpr double settling_seconds = 2;
+                centre_until_ = *worn ? seconds_since(started) + settling_seconds : 0;
                 const bool controllers = keyboard_->controllers_on();
                 std::cerr << "framebridge-agent: headset " << (*worn ? "on" : "off") << ", controllers "
                           << (controllers ? "on" : "off") << '\n';
@@ -378,6 +384,11 @@ int Session::run() {
                     return 1;
                 }
                 last_sent = Clock::now();
+            }
+        }
+        if (mouse_captured_ && !quiet && seconds_since(started) < centre_until_) {
+            if (auto* pointer = mouse()) {
+                pointer->wake();
             }
         }
         if (keyboard_) {
