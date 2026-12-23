@@ -54,6 +54,9 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         capture_.HotkeyPressed += () => SetCapture(!capture_.Capturing);
         capture_.SetMouseVrHotkey(ParseMouseVrHotkey());
         capture_.MouseVrHotkeyPressed += () => SetMouseInVr(!settings_.MouseInVr);
+        capture_.TakesScreenshots = settings_.Screenshot != ScreenshotMode.Off;
+        capture_.ScreenshotPressed += TakeScreenshot;
+        link_.PictureReceived += png => ui_.Post(_ => OnPicture(png), null);
         capture_.SetLanguageHotkey(settings_.LanguageHotkey);
         capture_.LanguageSwitched += NextLayout;
         link_.PanelReceived += panel => ui_.Post(_ => OnPanel(panel), null);
@@ -304,6 +307,47 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
             ShowVrBanner(picture);
         }
         UpdateUi();
+    }
+
+    void TakeScreenshot(bool other)
+    {
+        HideVrBanner(); // not in the picture
+        var camera = settings_.ScreenshotCamera != other;
+        Log.Write(camera ? "screenshot" : "screenshot without the room");
+        link_.Send(Protocol.Frame(Protocol.Screenshot, new[] { camera ? (byte)1 : (byte)0 }));
+    }
+
+    void OnPicture(byte[]? png)
+    {
+        var saved = png != null && Screenshots.Keep(png, settings_);
+        if (settings_.VrBanner && capture_.Capturing)
+        {
+            using var picture = CaptureIndicator.RenderForVr(Ui.T(saved ? "banner.screenshot" : "banner.screenshot.failed"),
+                saved ? Ui.T(settings_.Screenshot switch
+                {
+                    ScreenshotMode.Clipboard => "banner.screenshot.clipboard",
+                    ScreenshotMode.File => "banner.screenshot.file",
+                    _ => "banner.screenshot.both",
+                }) : "", saved);
+            ShowVrBanner(picture);
+        }
+        else if (!saved)
+        {
+            tray_.ShowBalloonTip(3000, "FrameBridge", Ui.T("banner.screenshot.failed"), ToolTipIcon.Warning);
+        }
+    }
+
+    public void SetScreenshot(ScreenshotMode mode)
+    {
+        settings_.Screenshot = mode;
+        settings_.Save();
+        capture_.TakesScreenshots = mode != ScreenshotMode.Off;
+    }
+
+    public void SetScreenshotCamera(bool on)
+    {
+        settings_.ScreenshotCamera = on;
+        settings_.Save();
     }
 
     // Tells the agent whether the PC's mouse goes to it now, so the laser

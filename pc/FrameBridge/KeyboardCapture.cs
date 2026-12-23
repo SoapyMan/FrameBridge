@@ -35,7 +35,8 @@ sealed class KeyboardCapture : IDisposable
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern IntPtr GetModuleHandle(string? name);
 
-    enum Owner { Pc, Frame }
+    // Bridge: FrameBridge took the key itself, neither side sees it.
+    enum Owner { Pc, Frame, Bridge }
 
     readonly HookProc proc_; // kept alive for as long as the hook exists
     readonly IntPtr hook_;
@@ -64,6 +65,11 @@ sealed class KeyboardCapture : IDisposable
     public event Action? MouseVrHotkeyPressed;
     // Raised on the UI thread when the language hotkey switches language.
     public event Action? LanguageSwitched;
+
+    // Print Screen while capturing takes a picture instead of going to the
+    // Frame. Raised on the UI thread; true with Shift.
+    public bool TakesScreenshots { get; set; }
+    public event Action<bool>? ScreenshotPressed;
 
     // "alt+shift", "ctrl+shift", "win+space", "ctrl+space" or "none".
     public void SetLanguageHotkey(string value) => languageHotkey_ = value;
@@ -230,7 +236,14 @@ sealed class KeyboardCapture : IDisposable
             if (held_.TryGetValue(id, out var holder))
             {
                 // Windows' own auto-repeat: the Frame repeats by itself.
-                return holder.Owner == Owner.Frame ? 1 : CallNextHookEx(hook_, code, message, data);
+                return holder.Owner != Owner.Pc ? 1 : CallNextHookEx(hook_, code, message, data);
+            }
+            if (Capturing && TakesScreenshots && key.vkCode == 0x2C && !Ctrl && !Alt && !Win)
+            {
+                held_[id] = (Owner.Bridge, 0);
+                var shift = Shift;
+                ui_.Post(_ => ScreenshotPressed?.Invoke(shift), null);
+                return 1;
             }
             var evdev = ScanCodes.ToEvdev(scan, extended, key.vkCode, IncludeMedia);
             if (Capturing && evdev != 0)
@@ -242,9 +255,12 @@ sealed class KeyboardCapture : IDisposable
             held_[id] = (Owner.Pc, 0);
             return CallNextHookEx(hook_, code, message, data);
         }
-        if (held_.Remove(id, out var released) && released.Owner == Owner.Frame)
+        if (held_.Remove(id, out var released) && released.Owner != Owner.Pc)
         {
-            Key?.Invoke(released.Code, false);
+            if (released.Owner == Owner.Frame)
+            {
+                Key?.Invoke(released.Code, false);
+            }
             return 1;
         }
         return CallNextHookEx(hook_, code, message, data);

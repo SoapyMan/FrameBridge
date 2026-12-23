@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Text;
 
@@ -34,6 +35,9 @@ sealed class AgentLink : IDisposable
     // Whether the Frame's headset is on, when that changes, and whether a
     // controller was on then (true from an agent that doesn't say).
     public event Action<bool, bool>? HeadsetReceived;
+    // The PNG a Screenshot frame asked for; null when the Frame has none.
+    public event Action<byte[]?>? PictureReceived;
+    byte[]? picture_; // being received, part by part
     // The named Frame was found at another address. Raised from the link's
     // thread; the session goes on there either way.
     public event Action<string>? AddressFound;
@@ -206,6 +210,7 @@ sealed class AgentLink : IDisposable
             AgentInfo = line[5..];
             Log.Write("link: connected, " + AgentInfo);
             Interlocked.Exchange(ref lastReceived_, Environment.TickCount64);
+            picture_ = null; // a part of one went with the old connection
             SetState(LinkState.Connected);
             outgoing_.TryAdd(Protocol.SettingsFrame(new[]
             {
@@ -279,9 +284,39 @@ sealed class AgentLink : IDisposable
         case Protocol.Headset when payload.Length >= 1:
             HeadsetReceived?.Invoke(payload[0] != 0, payload.Length < 2 || payload[1] != 0);
             break;
+        case Protocol.Picture when payload.Length >= 8:
+            TakePicture(BinaryPrimitives.ReadUInt32LittleEndian(payload),
+                        BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(4)), payload.AsSpan(8));
+            break;
         case Protocol.Clipboard when payload.Length >= 8:
             ClipboardReceived?.Invoke(Encoding.UTF8.GetString(payload, 8, payload.Length - 8));
             break;
+        }
+    }
+
+    void TakePicture(uint size, uint offset, ReadOnlySpan<byte> part)
+    {
+        if (size == 0 || size > Protocol.MaxPictureBytes)
+        {
+            picture_ = null;
+            PictureReceived?.Invoke(null);
+            return;
+        }
+        if (offset == 0)
+        {
+            picture_ = new byte[size];
+        }
+        if (picture_ == null || picture_.Length != size || (long)offset + part.Length > size)
+        {
+            picture_ = null; // parts come in order: this one belongs to no picture
+            return;
+        }
+        part.CopyTo(picture_.AsSpan((int)offset));
+        if (offset + part.Length == size)
+        {
+            var whole = picture_;
+            picture_ = null;
+            PictureReceived?.Invoke(whole);
         }
     }
 

@@ -30,8 +30,10 @@ A frame longer than the limit is a fatal error: the receiver closes the stream.
 | 10 | CLIPBOARD | both | `u64` sequence (LE), then UTF-8 text, no terminator |
 | 12 | SETTINGS | client → server | UTF-8 `key=value\n` lines |
 | 13 | BANNER | client → server | `u16` width, `u16` height, then width × height RGBA pixels, rows top first: shown in VR in front of the wearer until the next BANNER; empty: hide it |
+| 14 | SCREENSHOT | client → server | `u8` camera: 1 keeps the room the cameras show, 0 puts black in its place |
 | 20 | PANEL | server → client | `u8` shown, `u8` target, `u8` typing possible, UTF-8 language short name (may be empty) |
 | 21 | HEADSET | server → client | `u8` worn, `u8` controllers on |
+| 22 | PICTURE | server → client | `u32` size of the whole PNG, `u32` offset of this part (LE), then the part; size 0: no picture |
 | 30 | STATUS | server → client | `u8` level (0 info, 1 warning, 2 error), UTF-8 text |
 
 Receivers ignore unknown types and unknown settings keys.
@@ -45,6 +47,7 @@ Receivers ignore unknown types and unknown settings keys.
 - **Clipboard:** sent only in the directions the client's `clipboard` setting allows (`off`, `to-frame`, `to-pc`, `both`; default `off`). With `to-pc`/`both` off the server does not read the clipboard at all. Neither side sends back text it just received. Contents are never logged.
 - **Settings** known in version 2: `clipboard`; `layout`, an XKB layout name (`us`, `ru`, `de(nodeadkeys)`) that the agent sets on the Frame's X servers `:0` and `:1` so keys type that language, or empty for the Frame's own layout again. The agent also puts back the Frame's own layout when the session ends. `mouse`: `laser` (the default) aims FrameBridge's SteamVR laser where its driver listens, `pointer` moves the system pointer; the change takes effect with the next mouse frame. `mouse_captured`: `1` when the PC's mouse has just been captured for the Frame (the laser then shows where the wearer looks at once, also after a `mouse` change), `0` when it has been let go.
 - **HEADSET** is sent when SteamVR's activity level for the headset starts or stops showing user interaction; Idle, which the Frame reports as soon as the headset comes off, counts as off. The client releases its capture when the headset comes off. The second byte says whether a motion controller was on at that moment, FrameBridge's own laser aside, so that the client can capture when the headset goes on without controllers; agents before 0.7.0 leave it out.
+- **SCREENSHOT** asks for one picture of what the wearer sees (one eye, as SteamVR's own mono screenshot); the server answers with PICTURE frames in order, other frames in between, or with a size of 0 when SteamVR gives none. A SCREENSHOT while one is being taken is ignored. The picture is kept only in the Frame's memory (`$XDG_RUNTIME_DIR`) until it is read. Without the camera view, the agent shows a black overlay far behind everything while the picture is taken; with a VR application running it leaves that out, as it would cover the application.
 - **PANEL** says whether a keyboard is open on the Frame, so the client can capture its keyboard meanwhile; keys still go where KEY frames always go. The agent sends one when SteamVR's keyboard opens or closes or Full Keyboard's panel (`org.framekeyboard.panel`) shows or hides, telling a close only after 0.3 s so that Full Keyboard replacing SteamVR's keyboard reads as one opening. Shown and typing are equal there and the language is empty.
 - **PANEL targets:** 0 none, 1 local window, 2 Steam field, 3 Steam stream, 4 Moonlight. The agent sends 3 for a keyboard opened for `steamlink*`, 2 for `valve.steam.gamepadui*`, otherwise 1.
 - STATUS text never contains typed keys or clipboard contents.

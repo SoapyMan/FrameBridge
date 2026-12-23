@@ -134,5 +134,17 @@
   "settings.headset": "Захват при надевании шлема",
   "settings.headset.off": "Нет",
   "settings.headset.controllers_off": "При выключенных контроллерах",
-  "settings.headset.always": "Всегда"
+  "settings.headset.always": "Всегда",
+  "settings.group.screenshot": "Снимки из шлема",
+  "settings.screenshot": "Print Screen при захвате",
+  "settings.screenshot.both": "Снимок в буфер обмена и файл",
+  "settings.screenshot.clipboard": "Снимок в буфер обмена",
+  "settings.screenshot.file": "Снимок в файл",
+  "settings.screenshot.off": "Нажимается на Frame",
+  "settings.screenshot.camera": "С комнатой из камер (Shift+Print Screen — наоборот)",
+  "banner.screenshot": "Снимок сделан",
+  "banner.screenshot.both": "В буфере обмена ПК и в файле",
+  "banner.screenshot.clipboard": "В буфере обмена ПК",
+  "banner.screenshot.file": "Сохранён в файл на ПК",
+  "banner.screenshot.failed": "Снимок не получился"
 }

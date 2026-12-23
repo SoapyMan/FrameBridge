@@ -134,5 +134,17 @@
   "settings.headset": "Capture when the headset goes on",
   "settings.headset.off": "No",
   "settings.headset.controllers_off": "When the controllers are off",
-  "settings.headset.always": "Always"
+  "settings.headset.always": "Always",
+  "settings.group.screenshot": "Pictures from the headset",
+  "settings.screenshot": "Print Screen while capturing",
+  "settings.screenshot.both": "Picture to the clipboard and a file",
+  "settings.screenshot.clipboard": "Picture to the clipboard",
+  "settings.screenshot.file": "Picture to a file",
+  "settings.screenshot.off": "Goes to the Frame as a key",
+  "settings.screenshot.camera": "With the room from the cameras (Shift+Print Screen: the other way)",
+  "banner.screenshot": "Picture taken",
+  "banner.screenshot.both": "On the PC's clipboard and in a file",
+  "banner.screenshot.clipboard": "On the PC's clipboard",
+  "banner.screenshot.file": "Saved to a file on the PC",
+  "banner.screenshot.failed": "No picture taken"
 }

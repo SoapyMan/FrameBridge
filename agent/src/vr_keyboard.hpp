@@ -52,8 +52,23 @@ class VrKeyboard {
     // PC's keyboard is captured: RGBA rows, width * height * 4 bytes. Empty
     // hides it. Kept, and shown again, across SteamVR restarts.
     void set_banner(int width, int height, std::vector<unsigned char> rgba);
+    // A picture of what the wearer sees, through SteamVR's own screenshots.
+    // Without `camera`, black takes the place of the room the headset's
+    // cameras show. Ignored while one is being taken.
+    void request_screenshot(bool camera);
+    bool screenshot_busy() const { return shot_ != Shot::None; }
+    // Carries the request on; never blocks. The PNG once it is there, empty
+    // when SteamVR gave none.
+    std::optional<std::string> take_screenshot(double now);
 
   private:
+    // Wanted: asked for; Backdrop: black is up, waiting for it to be drawn;
+    // Taking: SteamVR writes the file.
+    enum class Shot { None, Wanted, Backdrop, Taking };
+    bool ask_for_screenshot();
+    bool show_backdrop();
+    void hide_backdrop();
+    void remove_screenshot_files();
     bool load();
     void connect(double now);
     void disconnect();
@@ -80,6 +95,10 @@ class VrKeyboard {
     int banner_width_{}, banner_height_{};
     bool banner_dirty_{};  // the overlay doesn't show banner_rgba_ yet
     bool banner_failed_{}; // SteamVR refused the overlay: not asked again
+    Shot shot_{Shot::None};
+    bool shot_camera_{true};
+    double shot_until_{};       // when the phase ends, or is given up
+    std::uint64_t backdrop_{};  // the black overlay, 0 while there is none
 };
 
 } // namespace framebridge

@@ -57,6 +57,7 @@ FrameBridge lives in the tray. Its icon is grey without a connection, blue when 
 |---|---|
 | `Ctrl+Alt+F12` | the keyboard (and mouse) to the Frame and back; also "Type on the Frame" in the tray menu, which either mouse button opens |
 | `Ctrl+Alt+F11` | "Mouse in VR" on and off: the laser or the Frame's pointer |
+| `Print Screen` | a picture of what you see in the headset, while capturing; with `Shift`, the other way about the room |
 | `Alt+Shift` | the next Windows language, while the keyboard is on the Frame |
 | the mouse's side (back) button | opens and closes the dashboard, with "Mouse in VR" on |
 
@@ -101,6 +102,16 @@ A capture started by hand doesn't end when the Frame's keyboard closes. While th
 
 The hotkey still gives them back, and taking the headset off does too.
 
+### Pictures from the headset
+
+While capturing, Print Screen takes a picture of what you see in the headset: one eye, 1920×1080. "Print Screen while capturing" in the settings says where it goes:
+- **Picture to the clipboard** (default): the PC's clipboard.
+- **Picture to a file**: a PNG in `Pictures\FrameBridge`.
+- **Picture to the clipboard and a file**: both.
+- **Goes to the Frame as a key**: Print Screen is an ordinary key again.
+
+"With the room from the cameras" (on by default) keeps the room you see behind the windows; off, it is black in the picture, and for a moment in the headset too. Shift+Print Screen takes the other kind. A running VR game is always in the picture as it is.
+
 ### Clipboard
 
 The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → PC only" or "Don't sync".
@@ -128,6 +139,9 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
 | `SyncLayout` | `true` | type on the Frame in the Windows layout |
 | `AutoCapture` | `ExceptStream` | `ExceptStream` / `Always` / `Off` |
 | `HeadsetCapture` | `Off` | capture when the headset goes on: `Off` / `ControllersOff` / `Always` |
+| `Screenshot` | `Clipboard` | Print Screen while capturing: `Clipboard` / `File` / `Both` / `Off` (goes to the Frame) |
+| `ScreenshotCamera` | `true` | the room from the cameras is in the picture |
+| `ScreenshotFolder` | empty | where the pictures go; empty: `Pictures\FrameBridge` |
 | `KeepMediaKeysOnPc` | `true` | volume and media keys stay on the PC |
 | `CaptureIndicator` | `Overlay` | `Overlay` (banner), `Notification`, `Off` (tray icon only) |
 | `IndicatorPosition` | `TopCenter` | `TopCenter`, `BottomCenter`, `TopRight`, `BottomRight` |

@@ -3,6 +3,7 @@
 #include "framebridge_protocol.h"
 #include "version.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <iostream>
@@ -102,6 +103,22 @@ bool Session::send(unsigned type, const void* payload, std::uint32_t length) {
     unsigned char header[FBR_HEADER_SIZE];
     fbr_header(header, static_cast<std::uint8_t>(type), length);
     return write_all(header, sizeof header) && (length == 0 || write_all(payload, length));
+}
+
+bool Session::send_picture_part() {
+    constexpr std::size_t part_size = 64 * 1024;
+    const auto size = std::min(part_size, picture_.size() - picture_sent_);
+    std::string part(8, '\0');
+    fbr_put_u32(reinterpret_cast<std::uint8_t*>(part.data()), static_cast<std::uint32_t>(picture_.size()));
+    fbr_put_u32(reinterpret_cast<std::uint8_t*>(part.data()) + 4, static_cast<std::uint32_t>(picture_sent_));
+    part.append(picture_, picture_sent_, size);
+    picture_sent_ += size;
+    if (picture_sent_ == picture_.size()) {
+        picture_.clear();
+        picture_.shrink_to_fit();
+        picture_sent_ = 0;
+    }
+    return send(FBR_PICTURE, part.data(), static_cast<std::uint32_t>(part.size()));
 }
 
 bool Session::status(int level, const std::string& text) {
@@ -244,6 +261,14 @@ bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_
             }
         }
         return true;
+    case FBR_SCREENSHOT:
+        if (!keyboard_) {
+            const unsigned char none[8]{};
+            send(FBR_PICTURE, none, sizeof none);
+        } else if (picture_.empty()) {
+            keyboard_->request_screenshot(length < 1 || payload[0] != 0);
+        }
+        return true;
     case FBR_SETTINGS:
         apply_settings(std::string(reinterpret_cast<const char*>(payload), length));
         return true;
@@ -287,7 +312,10 @@ int Session::run() {
                 descriptors.push_back({fd, POLLIN, 0});
             }
         }
-        const int ready = ::poll(descriptors.data(), descriptors.size(), 100);
+        const int ready = ::poll(descriptors.data(), descriptors.size(),
+                                 !picture_.empty()                              ? 0
+                                 : keyboard_ && keyboard_->screenshot_busy() ? 20
+                                                                                : 100);
         if (ready < 0 && errno != EINTR) {
             release_all();
             return 1;
@@ -351,6 +379,24 @@ int Session::run() {
                 }
                 last_sent = Clock::now();
             }
+        }
+        if (keyboard_) {
+            if (auto png = keyboard_->take_screenshot(seconds_since(started))) {
+                std::cerr << "framebridge-agent: screenshot, " << png->size() << " bytes\n";
+                picture_ = std::move(*png);
+                picture_sent_ = 0;
+                if (picture_.empty() && !send_picture_part()) { // size 0: there is none
+                    release_all();
+                    return 1;
+                }
+            }
+        }
+        if (!picture_.empty()) {
+            if (!send_picture_part()) {
+                release_all();
+                return 1;
+            }
+            last_sent = Clock::now();
         }
         if (clipboard_) {
             clipboard_->process();

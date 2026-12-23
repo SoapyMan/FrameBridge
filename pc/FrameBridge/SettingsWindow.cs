@@ -13,6 +13,8 @@ interface ISettingsActions
     void SetCaptureHotkey(string hotkey);
     void SetAutoCapture(AutoCaptureMode mode);
     void SetHeadsetCapture(HeadsetCaptureMode mode);
+    void SetScreenshot(ScreenshotMode mode);
+    void SetScreenshotCamera(bool on);
     void SetSyncLayout(bool on);
     void SetLanguageHotkey(string value);
     void SetKeepMediaKeys(bool on);
@@ -51,6 +53,8 @@ sealed class SettingsWindow : Form
     HotkeyBox captureHotkey_ = new(false);
     ComboBox auto_ = Choice();
     ComboBox headset_ = Choice();
+    ComboBox screenshot_ = Choice();
+    CheckBox screenshotCamera_ = new();
     CheckBox syncLayout_ = new();
     ComboBox languageHotkey_ = Choice();
     CheckBox media_ = new();
@@ -76,6 +80,13 @@ sealed class SettingsWindow : Form
         (HeadsetCaptureMode.Off, "settings.headset.off"),
         (HeadsetCaptureMode.ControllersOff, "settings.headset.controllers_off"),
         (HeadsetCaptureMode.Always, "settings.headset.always"),
+    };
+    static readonly (ScreenshotMode Mode, string Key)[] ScreenshotModes =
+    {
+        (ScreenshotMode.Clipboard, "settings.screenshot.clipboard"),
+        (ScreenshotMode.File, "settings.screenshot.file"),
+        (ScreenshotMode.Both, "settings.screenshot.both"),
+        (ScreenshotMode.Off, "settings.screenshot.off"),
     };
     static readonly string[] LanguageHotkeys = { "alt+shift", "ctrl+shift", "win+space", "ctrl+space", "none" };
     static readonly (ClipboardMode Mode, string Key)[] ClipboardModes =
@@ -127,6 +138,8 @@ sealed class SettingsWindow : Form
         captureHotkey_ = new HotkeyBox(false);
         auto_ = Choice();
         headset_ = Choice();
+        screenshot_ = Choice();
+        screenshotCamera_ = new CheckBox { AutoSize = true, Text = Ui.T("settings.screenshot.camera") };
         syncLayout_ = new CheckBox { AutoSize = true, Text = Ui.T("settings.sync_layout") };
         languageHotkey_ = Choice();
         media_ = new CheckBox { AutoSize = true, Text = Ui.T("settings.media_keys") };
@@ -153,6 +166,10 @@ sealed class SettingsWindow : Form
         {
             headset_.Items.Add(Ui.T(key));
         }
+        foreach (var (_, key) in ScreenshotModes)
+        {
+            screenshot_.Items.Add(Ui.T(key));
+        }
         foreach (var value in LanguageHotkeys)
         {
             languageHotkey_.Items.Add(value == "none" ? Ui.T("menu.layout.none") : Ui.T("menu.layout.hotkey", HotkeyName(value)));
@@ -164,6 +181,10 @@ sealed class SettingsWindow : Form
             syncLayout_,
             Labeled("settings.language_hotkey", languageHotkey_),
             media_));
+
+        body_.Controls.Add(Group("settings.group.screenshot",
+            Labeled("settings.screenshot", screenshot_),
+            screenshotCamera_));
 
         body_.Controls.Add(Group("settings.group.mouse",
             mouse_,
@@ -226,6 +247,9 @@ sealed class SettingsWindow : Form
             captureHotkey_.Hotkey = settings.CaptureHotkey;
             auto_.SelectedIndex = Array.FindIndex(AutoModes, item => item.Mode == settings.AutoCapture);
             headset_.SelectedIndex = Array.FindIndex(HeadsetModes, item => item.Mode == settings.HeadsetCapture);
+            screenshot_.SelectedIndex = Array.FindIndex(ScreenshotModes, item => item.Mode == settings.Screenshot);
+            screenshotCamera_.Checked = settings.ScreenshotCamera;
+            screenshotCamera_.Enabled = settings.Screenshot != ScreenshotMode.Off;
             syncLayout_.Checked = settings.SyncLayout;
             languageHotkey_.SelectedIndex = Math.Max(0, Array.IndexOf(LanguageHotkeys, settings.LanguageHotkey));
             languageHotkey_.Enabled = settings.SyncLayout;
@@ -278,6 +302,12 @@ sealed class SettingsWindow : Form
         mouseVrHotkey_.Editing += actions_.PauseHotkeys;
         When(auto_, () => actions_.SetAutoCapture(AutoModes[auto_.SelectedIndex].Mode));
         When(headset_, () => actions_.SetHeadsetCapture(HeadsetModes[headset_.SelectedIndex].Mode));
+        When(screenshot_, () =>
+        {
+            actions_.SetScreenshot(ScreenshotModes[screenshot_.SelectedIndex].Mode);
+            screenshotCamera_.Enabled = actions_.Settings.Screenshot != ScreenshotMode.Off;
+        });
+        When(screenshotCamera_, () => actions_.SetScreenshotCamera(screenshotCamera_.Checked));
         When(syncLayout_, () => actions_.SetSyncLayout(syncLayout_.Checked));
         When(languageHotkey_, () => actions_.SetLanguageHotkey(LanguageHotkeys[languageHotkey_.SelectedIndex]));
         When(media_, () => actions_.SetKeepMediaKeys(media_.Checked));
@@ -470,6 +500,8 @@ sealed class PreviewSettingsActions : ISettingsActions
     public void SetCaptureHotkey(string hotkey) { }
     public void SetAutoCapture(AutoCaptureMode mode) { }
     public void SetHeadsetCapture(HeadsetCaptureMode mode) { }
+    public void SetScreenshot(ScreenshotMode mode) { }
+    public void SetScreenshotCamera(bool on) { }
     public void SetSyncLayout(bool on) { }
     public void SetLanguageHotkey(string value) { }
     public void SetKeepMediaKeys(bool on) { }

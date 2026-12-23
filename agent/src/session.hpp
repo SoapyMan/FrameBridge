@@ -42,6 +42,7 @@ class Session {
     MouseSink* mouse();
     void release_all();
     bool send_panel(const VrKeyboard::State& state);
+    bool send_picture_part();
     int in_, out_;
     KeySink& keys_;
     Clipboard* clipboard_;
@@ -53,6 +54,10 @@ class Session {
     ClipboardMode mode_{ClipboardMode::Off};
     std::uint64_t clipboard_seq_{};
     VrKeyboard* keyboard_{};
+    // A screenshot on its way to the PC, part by part so that keys and the
+    // mouse are not held up by it.
+    std::string picture_;
+    std::size_t picture_sent_{};
     // The PC's layout on the Frame's X servers (SETTINGS layout=), put
     // back when the session ends.
     XkbLayout layout_;

@@ -5,7 +5,10 @@
 #include <cstdlib>
 #include <string>
 #include <dlfcn.h>
+#include <fstream>
 #include <iostream>
+#include <iterator>
+#include <unistd.h>
 
 namespace framebridge {
 namespace {
@@ -31,6 +34,25 @@ constexpr const char* banner_key = "org.framebridge.capture";
 // the gaze and far enough to read without refocusing.
 constexpr float banner_metres_wide = 0.32f;
 constexpr float banner_down = -0.16f, banner_ahead = -0.8f;
+// The black that hides the cameras' view: behind every window, and wide
+// enough for the whole field of view there.
+constexpr const char* backdrop_key = "org.framebridge.backdrop";
+constexpr float backdrop_metres_wide = 1000, backdrop_ahead = -100;
+constexpr double backdrop_seconds = 0.1; // for SteamVR to draw it
+constexpr double screenshot_seconds = 4; // it takes about 0.3 s
+
+// In memory, readable by this user only. SteamVR adds ".png" and wants a
+// second name, which a one-eye picture leaves unused.
+std::string screenshot_path() {
+    const char* folder = std::getenv("XDG_RUNTIME_DIR");
+    return folder && *folder ? std::string(folder) + "/framebridge-eye-" + std::to_string(::getpid()) : "";
+}
+
+// A PNG ends with its IEND chunk: until then SteamVR is still writing.
+bool complete_png(const std::string& data) {
+    return data.size() > 20 && data.compare(0, 4, "\x89PNG") == 0 &&
+           data.compare(data.size() - 8, 4, "IEND") == 0;
+}
 
 vr::IVRSystem* system_of(void* p) { return static_cast<vr::IVRSystem*>(p); }
 
@@ -39,6 +61,7 @@ vr::IVRSystem* system_of(void* p) { return static_cast<vr::IVRSystem*>(p); }
 VrKeyboard::VrKeyboard() = default;
 
 VrKeyboard::~VrKeyboard() {
+    remove_screenshot_files();
     disconnect();
     if (library_) {
         ::dlclose(library_);
@@ -115,7 +138,7 @@ void VrKeyboard::disconnect() {
     connected_ = false;
     system_ = overlay_ = nullptr;
     panel_ = 0;
-    banner_ = 0; // SteamVR drops an application's overlays with it
+    banner_ = backdrop_ = 0; // SteamVR drops an application's overlays with it
     steam_ = {};
     // Without SteamVR nobody knows: never a reason to release, nor to keep.
     activity_ = -1;
@@ -168,6 +191,122 @@ void VrKeyboard::apply_banner() {
         return;
     }
     overlay->ShowOverlay(banner_);
+}
+
+void VrKeyboard::request_screenshot(bool camera) {
+    if (shot_ == Shot::None) {
+        shot_ = Shot::Wanted;
+        shot_camera_ = camera;
+    }
+}
+
+std::optional<std::string> VrKeyboard::take_screenshot(double now) {
+    if (shot_ == Shot::None) {
+        return std::nullopt;
+    }
+    const auto finish = [this](std::string png) {
+        hide_backdrop();
+        remove_screenshot_files();
+        shot_ = Shot::None;
+        return png;
+    };
+    // With the headset off SteamVR draws nothing, and would answer only when
+    // it is on again.
+    if (!connected_ || !worn_.value_or(false)) {
+        return finish("");
+    }
+    if (shot_ == Shot::Wanted && !shot_camera_ && show_backdrop()) {
+        shot_ = Shot::Backdrop;
+        shot_until_ = now + backdrop_seconds;
+        return std::nullopt;
+    }
+    if (shot_ == Shot::Wanted || (shot_ == Shot::Backdrop && now >= shot_until_)) {
+        if (!ask_for_screenshot()) {
+            return finish("");
+        }
+        shot_ = Shot::Taking;
+        shot_until_ = now + screenshot_seconds;
+        return std::nullopt;
+    }
+    if (shot_ == Shot::Taking) {
+        std::ifstream file(screenshot_path() + ".png", std::ios::binary);
+        if (file) {
+            hide_backdrop(); // drawn by now: only the writing is left
+            std::string png((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+            if (complete_png(png)) {
+                return finish(std::move(png));
+            }
+        }
+        if (now >= shot_until_) {
+            std::cerr << "framebridge-agent: SteamVR wrote no screenshot\n";
+            return finish("");
+        }
+    }
+    return std::nullopt;
+}
+
+bool VrKeyboard::ask_for_screenshot() {
+    const auto path = screenshot_path();
+    vr::EVRInitError error = vr::VRInitError_None;
+    auto* screenshots = static_cast<vr::IVRScreenshots*>(interface_fn(vr::IVRScreenshots_Version, &error));
+    if (path.empty() || !screenshots || error != vr::VRInitError_None) {
+        std::cerr << "framebridge-agent: no screenshots here\n";
+        return false;
+    }
+    remove_screenshot_files();
+    vr::ScreenshotHandle_t handle{};
+    const auto result = screenshots->RequestScreenshot(&handle, vr::VRScreenshotType_Mono, path.c_str(),
+                                                       (path + "-vr").c_str());
+    if (result != vr::VRScreenshotError_None) {
+        std::cerr << "framebridge-agent: SteamVR refused a screenshot: " << static_cast<int>(result) << '\n';
+        return false;
+    }
+    return true;
+}
+
+// False when the picture is taken without it: a running VR application
+// would be hidden too, and shows its own world rather than the room.
+bool VrKeyboard::show_backdrop() {
+    vr::EVRInitError error = vr::VRInitError_None;
+    auto* applications = static_cast<vr::IVRApplications*>(interface_fn(vr::IVRApplications_Version, &error));
+    auto* overlay = static_cast<vr::IVROverlay*>(overlay_);
+    if (!overlay || !applications || error != vr::VRInitError_None || applications->GetCurrentSceneProcessId() != 0) {
+        return false;
+    }
+    if (overlay->CreateOverlay(backdrop_key, "FrameBridge", &backdrop_) != vr::VROverlayError_None) {
+        backdrop_ = 0;
+        return false;
+    }
+    overlay->SetOverlayWidthInMeters(backdrop_, backdrop_metres_wide);
+    overlay->SetOverlaySortOrder(backdrop_, 0);
+    vr::HmdMatrix34_t place{};
+    place.m[0][0] = place.m[1][1] = place.m[2][2] = 1;
+    place.m[2][3] = backdrop_ahead;
+    overlay->SetOverlayTransformTrackedDeviceRelative(backdrop_, vr::k_unTrackedDeviceIndex_Hmd, &place);
+    std::vector<unsigned char> black(8 * 8 * 4);
+    for (std::size_t alpha = 3; alpha < black.size(); alpha += 4) {
+        black[alpha] = 255;
+    }
+    if (overlay->SetOverlayRaw(backdrop_, black.data(), 8, 8, 4) != vr::VROverlayError_None ||
+        overlay->ShowOverlay(backdrop_) != vr::VROverlayError_None) {
+        hide_backdrop();
+        return false;
+    }
+    return true;
+}
+
+void VrKeyboard::hide_backdrop() {
+    if (backdrop_ && connected_ && overlay_) {
+        static_cast<vr::IVROverlay*>(overlay_)->DestroyOverlay(backdrop_);
+    }
+    backdrop_ = 0;
+}
+
+void VrKeyboard::remove_screenshot_files() {
+    if (const auto path = screenshot_path(); !path.empty()) {
+        ::unlink((path + ".png").c_str());
+        ::unlink((path + "-vr.png").c_str());
+    }
 }
 
 std::optional<bool> VrKeyboard::is_dashboard_pointer(const char* serial) {

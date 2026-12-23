@@ -12,6 +12,10 @@ enum AutoCaptureMode { Off, ExceptStream, Always }
 // never, always, or only while no controller is on.
 enum HeadsetCaptureMode { Off, ControllersOff, Always }
 
+// What Print Screen does while capturing: takes a picture of what the wearer
+// sees, for the clipboard, a file or both, or goes to the Frame as a key.
+enum ScreenshotMode { Off, Clipboard, File, Both }
+
 // %APPDATA%\FrameBridge\settings.json. Holds no secrets: ssh authenticates with
 // the user's own key, as configured for OpenSSH.
 sealed class Settings
@@ -45,6 +49,12 @@ sealed class Settings
     public static string MouseName(bool inVr) => inVr ? "laser" : "pointer";
     public AutoCaptureMode AutoCapture { get; set; } = AutoCaptureMode.ExceptStream;
     public HeadsetCaptureMode HeadsetCapture { get; set; } = HeadsetCaptureMode.Off;
+    public ScreenshotMode Screenshot { get; set; } = ScreenshotMode.Clipboard;
+    // The room the headset's cameras show behind the windows is in the
+    // picture; Shift+Print Screen takes the other kind.
+    public bool ScreenshotCamera { get; set; } = true;
+    // Where the files go; empty for Pictures\FrameBridge.
+    public string ScreenshotFolder { get; set; } = "";
     // Switches language while capturing, through the layouts installed in
     // Windows: alt+shift, ctrl+shift, win+space, ctrl+space or none.
     public string LanguageHotkey { get; set; } = "alt+shift";

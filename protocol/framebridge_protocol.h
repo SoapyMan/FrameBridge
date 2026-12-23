@@ -59,12 +59,19 @@ enum fbr_type {
      * RGBA pixels, rows top first: a picture the server shows in VR while
      * the PC's keyboard is captured. Empty: hide it. */
     FBR_BANNER = 13,
+    /* client -> server: u8 1 to keep the room the cameras show, 0 for black
+     * in its place: take a picture of what the wearer sees. */
+    FBR_SCREENSHOT = 14,
     /* server -> client: a keyboard is open on the Frame (docs/protocol.md):
      * u8 shown, u8 target (enum fbr_target), u8 typing_ok, UTF-8 language. */
     FBR_PANEL = 20,
     /* server -> client: u8 worn, u8 controllers (1: a real one is on),
      * whenever the headset goes on or off. */
     FBR_HEADSET = 21,
+    /* server -> client: u32 size of the whole PNG, u32 offset of this part
+     * (LE), then the part: the picture SCREENSHOT asked for, in order. A
+     * size of 0: there is none. */
+    FBR_PICTURE = 22,
     /* server -> client: u8 level (0 info, 1 warning, 2 error), UTF-8 text.
      * Never carries typed text or clipboard contents. */
     FBR_STATUS = 30,
