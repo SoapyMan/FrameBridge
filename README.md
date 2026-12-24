@@ -177,7 +177,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
   packaging/    the Frame's AppImage and the PC's installer (build.ps1 in frame/ and windows/), icons
   tools/        agent_probe.py: checks the agent from the PC, types nothing
   docs/         protocol.md (wire format), commit_messages.md (commit rules)
-  third_party/  OpenVR 2.15.6 header (BSD) and the AppImage runtime's license (MIT)
+  third_party/  OpenVR headers (BSD) and the AppImage runtime's license (MIT)
 ```
 
 ```
@@ -197,7 +197,9 @@ FrameBridge.exe (tray) ──ssh -T steamos@frame ~/.local/bin/framebridge-agent
 
 ### Building
 
-The Frame builds its own binaries: the scripts copy the sources to a temporary folder there, build at idle priority with one job (so VR keeps running smoothly) and remove the folder. They need PowerShell on the PC and key login to the Frame.
+[GitHub Actions](https://github.com/SoapyMan/FrameBridge/actions/workflows/build.yml) builds both packages for every change on `main`: the AppImage on an ARM machine, then the installer with it inside. A run's page has them under "Artifacts", with their SHA-256 in the summary.
+
+By hand, the Frame can build its own binaries: the scripts copy the sources to a temporary folder there, build at idle priority with one job (so VR keeps running smoothly) and remove the folder. They need PowerShell on the PC and key login to the Frame.
 
 ```powershell
 .\packaging\frame\build.ps1 -Frame steamos@<frame-ip>   # dist\FrameBridge-<version>-aarch64.AppImage
@@ -227,6 +229,6 @@ The wire format is in [docs/protocol.md](docs/protocol.md).
 ## Credits and license
 
 - [Frametop](https://github.com/Frametop/frametop) showed the treadmill-role laser, and [Frame Control](https://github.com/saphid/frame-control) the devkit service's discovery and pairing; FrameBridge's code for both is its own.
-- The OpenVR header is Valve's (BSD), and the AppImage runtime is AppImage's type2-runtime (MIT); see [third_party](third_party/README.md).
+- The OpenVR headers are Valve's (BSD), and the AppImage runtime is AppImage's type2-runtime (MIT); see [third_party](third_party/README.md).
 
 FrameBridge is under the [MIT license](LICENSE).

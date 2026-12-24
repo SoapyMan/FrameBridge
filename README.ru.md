@@ -177,7 +177,7 @@ FrameBridge живёт в трее. Его значок серый без свя
   packaging/    AppImage для Frame и установщик для ПК (build.ps1 в frame/ и windows/), значки
   tools/        agent_probe.py: проверка агента с ПК, ничего не печатает
   docs/         protocol.md (формат обмена), commit_messages.md (правила коммитов)
-  third_party/  заголовок OpenVR 2.15.6 (BSD) и лицензия рантайма AppImage (MIT)
+  third_party/  заголовки OpenVR (BSD) и лицензия рантайма AppImage (MIT)
 ```
 
 ```
@@ -197,7 +197,9 @@ FrameBridge.exe (трей) ──ssh -T steamos@frame ~/.local/bin/framebridge-a
 
 ### Сборка
 
-Frame собирает свои бинарники сам: скрипты копируют исходники во временную папку на нём, собирают с самым низким приоритетом в один поток (чтобы VR не тормозил) и удаляют папку. Нужны PowerShell на ПК и вход на Frame по ключу.
+[GitHub Actions](https://github.com/SoapyMan/FrameBridge/actions/workflows/build.yml) собирает оба пакета при каждом изменении в `main`: AppImage на ARM-машине, затем установщик с ним внутри. На странице запуска они лежат в «Artifacts», а их SHA-256 — в сводке.
+
+Вручную Frame может собрать свои бинарники сам: скрипты копируют исходники во временную папку на нём, собирают с самым низким приоритетом в один поток (чтобы VR не тормозил) и удаляют папку. Нужны PowerShell на ПК и вход на Frame по ключу.
 
 ```powershell
 .\packaging\frame\build.ps1 -Frame steamos@<frame-ip>   # dist\FrameBridge-<version>-aarch64.AppImage
@@ -227,6 +229,6 @@ python .\tools\agent_probe.py steamos@<frame-ip>
 ## Благодарности и лицензия
 
 - [Frametop](https://github.com/Frametop/frametop) подсказал лазер с ролью treadmill, а [Frame Control](https://github.com/saphid/frame-control) — поиск и привязку через службу devkit; код FrameBridge для того и другого свой.
-- Заголовок OpenVR принадлежит Valve (BSD), рантайм AppImage — это type2-runtime от AppImage (MIT); подробности в [third_party](third_party/README.md).
+- Заголовки OpenVR принадлежат Valve (BSD), рантайм AppImage — это type2-runtime от AppImage (MIT); подробности в [third_party](third_party/README.md).
 
 FrameBridge распространяется по [лицензии MIT](LICENSE).

@@ -33,7 +33,8 @@ commit, with the same structure, links and language switcher, and name interface
   overlay `org.framekeyboard.panel`); FrameBridge doesn't depend on it.
 - Packages: `packaging/frame` makes the AppImage (AppRun installs into the user's home only),
   `packaging/windows` the per-user Inno Setup installer; both go to `dist/`, which stays out of
-  Git. "Set up the Frame…" lets ssh itself ask for the Frame's password in its own console
+  Git. `.github/workflows/build.yml` builds both on GitHub with the same scripts, without the Frame.
+  "Set up the Frame…" lets ssh itself ask for the Frame's password in its own console
   window: the helper never reads, logs or stores it.
 - Vendored code keeps its pinned revision and license (`third_party/`).
 - C++: `.clang-format` if present, comments for non-obvious ownership and
