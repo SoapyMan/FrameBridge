@@ -35,7 +35,8 @@ install -m 755 build-driver/driver_framebridge.so $app/driver/framebridge/bin/li
 cp "$SOURCE/driver/framebridge/driver.vrdrivermanifest" $app/driver/framebridge/
 cp -r "$SOURCE/driver/framebridge/resources" $app/driver/framebridge/
 install -m 755 "$SOURCE/packaging/frame/AppRun" $app/AppRun
-cp "$SOURCE/packaging/frame/framebridge.desktop" "$SOURCE/packaging/framebridge.png" $app/
+cp "$SOURCE/packaging/frame/framebridge.desktop" "$SOURCE/packaging/framebridge.png" \
+    "$SOURCE/packaging/frame/framebridge-battery.service" $app/
 echo "$VERSION" > $app/VERSION
 cp "$SOURCE/LICENSE" $app/usr/share/doc/framebridge/LICENSE
 cp "$SOURCE/third_party/openvr/LICENSE" $app/usr/share/doc/framebridge/LICENSE.openvr

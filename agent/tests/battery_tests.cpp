@@ -1,4 +1,5 @@
 #include "battery.hpp"
+#include "battery_watch.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -49,6 +50,49 @@ int main() {
     put("bat", "status", "Full");
     put("bat", "capacity", "100");
     CHECK(read_battery(folder.string()) == (Battery{100, Battery::State::Full, false}));
+
+    // The warnings, by the same rules as the PC's.
+    using State = Battery::State;
+    // A reading a second, so the time on the charger is their number.
+    double now = 0;
+    const auto levels = [&now](framebridge::BatteryWarner& warner, int low, State state, std::initializer_list<int> percents) {
+        std::string said;
+        for (const int percent : percents) {
+            if (const int level = warner.update({percent, state, state != State::Discharging}, low, now++)) {
+                said += std::to_string(level) + "@" + std::to_string(percent) + " ";
+            }
+        }
+        return said;
+    };
+    framebridge::BatteryWarner warner;
+    CHECK(levels(warner, 20, State::Discharging, {30, 21, 20, 19, 11, 10, 9, 5}) == "1@20 2@10 ");
+    CHECK(levels(warner, 20, State::Charging, {5, 6, 14}).empty());
+    CHECK(levels(warner, 20, State::Discharging, {14, 13, 10}) == "1@14 2@10 ");
+    framebridge::BatteryWarner cable;
+    CHECK(levels(cable, 10, State::Discharging, {11, 10, 9}) == "1@10 ");
+    CHECK(levels(cable, 10, State::Charging, {9, 10}).empty());
+    CHECK(levels(cable, 10, State::Discharging, {10, 9, 5}) == "2@5 ");
+
+    // Half a minute on the charger, and unplugged at the same percentage.
+    framebridge::BatteryWarner again;
+    CHECK(levels(again, 20, State::Discharging, {19}) == "1@19 ");
+    CHECK(levels(again, 20, State::Charging, {19}).empty());
+    now += 30;
+    CHECK(levels(again, 20, State::Charging, {19}).empty());
+    CHECK(levels(again, 20, State::Discharging, {19, 18}) == "1@19 ");
+
+    // What the PC leaves is read back; a picture of the wrong size is not kept.
+    const framebridge::BatteryStore store((folder / "store").string());
+    CHECK(store.settings().notify && store.settings().low_percent == 20);
+    store.save({false, 35});
+    CHECK(!store.settings().notify && store.settings().low_percent == 35);
+    const unsigned char picture[] = {2, 0, 1, 0, 1, 2, 3, 4, 5, 6, 7, 8};
+    CHECK(store.picture(1).rgba.empty());
+    store.save_picture(1, picture, sizeof picture - 1);
+    CHECK(store.picture(1).rgba.empty());
+    store.save_picture(1, picture, sizeof picture);
+    CHECK(store.picture(1).width == 2 && store.picture(1).height == 1 && store.picture(1).rgba.size() == 8);
+    CHECK(store.picture(2).rgba.empty());
 
     std::filesystem::remove_all(folder);
     if (failures == 0) {

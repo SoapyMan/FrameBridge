@@ -1,6 +1,7 @@
 #pragma once
 
 #include "battery.hpp"
+#include "battery_watch.hpp"
 #include "clipboard.hpp"
 #include "key_sink.hpp"
 #include "mouse_sink.hpp"
@@ -64,6 +65,7 @@ class Session {
     std::string picture_;
     std::size_t picture_sent_{};
     std::optional<Battery> battery_; // as the PC knows it
+    BatteryStore battery_store_;     // for the watcher that outlives the session
     // The PC's layout on the Frame's X servers (SETTINGS layout=), put
     // back when the session ends.
     XkbLayout layout_;

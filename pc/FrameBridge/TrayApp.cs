@@ -20,6 +20,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
     // Looks whether the headset was left awake; the alerts about the charge
     // come with the agent's reports instead.
     readonly System.Windows.Forms.Timer batteryTimer_ = new() { Interval = 15000 };
+    readonly System.Windows.Forms.Timer batterySend_ = new() { Interval = 1000 };
     ToolStripMenuItem statusItem_ = new() { Enabled = false };
     ToolStripMenuItem captureItem_ = new();
     PanelState panel_ = PanelState.None;
@@ -72,7 +73,11 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         }, null);
         link_.StateChanged += state => ui_.Post(_ => OnLinkState(state), null);
         link_.SetupNeeded += reason => ui_.Post(_ => OfferSetup(reason == SetupReason.NoAgent ? "offer.no_agent" : "offer.no_login"), null);
-        link_.Connected += () => ui_.Post(_ => CheckAgentVersion(), null);
+        link_.Connected += () => ui_.Post(_ =>
+        {
+            SendBatteryWarnings();
+            CheckAgentVersion();
+        }, null);
         link_.StatusReceived += text => ui_.Post(_ => { agentStatus_ = text; UpdateUi(); }, null);
         link_.ClipboardReceived += text => ui_.Post(_ => clipboard_.FromFrame(text), null);
         SystemEvents.SessionSwitch += (_, _) => ui_.Post(_ => SetCapture(false), null);
@@ -91,6 +96,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
             }
         };
         batteryTimer_.Start();
+        batterySend_.Tick += (_, _) => SendBatteryWarnings();
         tray_.MouseClick += (_, e) =>
         {
             // Either button opens the menu. NotifyIcon shows it only for the
@@ -299,6 +305,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
     {
         settings_.BatteryNotify = on;
         settings_.Save();
+        SendBatteryWarningsSoon();
         UpdateUi();
     }
 
@@ -307,6 +314,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         settings_.BatteryLowPercent = percent;
         settings_.Save();
         battery_.LowPercent = percent; // from the next report on, not at once
+        SendBatteryWarningsSoon();
         UpdateUi();
     }
 
@@ -451,12 +459,37 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         var detail = Ui.T(key + ".detail");
         Log.Write("battery: " + alert + " at " + battery_.Last?.Percent + "%");
         tray_.ShowBalloonTip(10000, title, detail, warning ? ToolTipIcon.Warning : ToolTipIcon.Info);
-        // Windows' notifications aren't seen in the headset.
-        if (warning && settings_.VrBanner && capture_.Capturing)
+        // Windows' notifications aren't seen in the headset. A low battery
+        // the Frame tells there itself (SendBatteryWarnings).
+        if (alert == BatteryAlert.WeakCharger && settings_.VrBanner && capture_.Capturing)
         {
             using var picture = CaptureIndicator.RenderForVr(title, detail, false);
             ShowVrBanner(picture);
         }
+    }
+
+    // The Frame warns in the headset by itself, also while this PC is off:
+    // it keeps when to do so and the pictures, drawn here in this language.
+    void SendBatteryWarnings()
+    {
+        batterySend_.Stop();
+        link_.Send(Protocol.SettingsFrame(new[]
+        {
+            new KeyValuePair<string, string>("battery_notify", settings_.BatteryNotify ? "1" : "0"),
+            new KeyValuePair<string, string>("battery_low", battery_.LowPercent.ToString()),
+        }));
+        // "20% or less": the Frame can't write the number of the moment.
+        using var low = CaptureIndicator.RenderForVr(Ui.T("battery.vr", battery_.LowPercent), Ui.T("battery.low.detail"), false);
+        link_.Send(Protocol.BatteryBannerFrame(1, low));
+        using var veryLow = CaptureIndicator.RenderForVr(Ui.T("battery.vr", battery_.VeryLowPercent), Ui.T("battery.very_low.detail"), false);
+        link_.Send(Protocol.BatteryBannerFrame(2, veryLow));
+    }
+
+    // Not at every step of the slider.
+    void SendBatteryWarningsSoon()
+    {
+        batterySend_.Stop();
+        batterySend_.Start();
     }
 
     // "64%, charging"; without a connection, what was last heard and when.
@@ -565,6 +598,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         tray_.ContextMenuStrip = BuildMenu();
         old?.Dispose();
         settingsWindow_?.Build();
+        SendBatteryWarningsSoon();
         UpdateUi();
         if (capture_.Capturing)
         {
@@ -815,6 +849,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         settingsWindow_?.Dispose();
         vrHide_.Dispose();
         batteryTimer_.Dispose();
+        batterySend_.Dispose();
         tray_.Dispose();
         base.ExitThreadCore();
     }

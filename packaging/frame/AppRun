@@ -1,8 +1,10 @@
 #!/bin/sh
 # FrameBridge for the Steam Frame. Installs framebridge-agent and the SteamVR
-# driver into the user's home; nothing outside it changes and nothing runs as
-# a service. Opened by itself (Desktop Mode) it walks through SSH and the
-# install with kdialog; the PC helper runs it with --install over SSH.
+# driver into the user's home; nothing outside it changes. A user service,
+# framebridge-battery, runs while SteamVR does and shows battery warnings in
+# VR; nothing runs as root. Opened by itself (Desktop Mode) it walks through
+# SSH and the install with kdialog; the PC helper runs it with --install over
+# SSH.
 #
 #   FrameBridge-*.AppImage [--install | --uninstall | --status | --version]
 set -u
@@ -11,6 +13,8 @@ VERSION=$(cat "$HERE/VERSION")
 BIN="$HOME/.local/bin"
 DATA="$HOME/.local/share/framebridge"
 DRIVER="$DATA/driver/framebridge"
+UNITS="$HOME/.config/systemd/user"
+SERVICE=framebridge-battery.service
 
 # The messages' language: the first of LC_ALL, LC_MESSAGES and LANG that is
 # set, as gettext picks it; Russian or else English.
@@ -58,6 +62,12 @@ install_all() {
     set +e
     registered=$(t 'registered with SteamVR' 'зарегистрирован в SteamVR')
     vrpathreg adddriver "$DRIVER" >/dev/null || registered=$(t 'NOT registered' 'НЕ зарегистрирован')
+    install -D -m 644 "$HERE/$SERVICE" "$UNITS/$SERVICE"
+    systemctl --user daemon-reload
+    systemctl --user --quiet enable "$SERVICE"
+    if systemctl --user is-active --quiet steamvr.service; then
+        systemctl --user restart "$SERVICE" # the new agent, at once
+    fi
     echo "FrameBridge $VERSION"
     echo "  $BIN/framebridge-agent"
     echo "  $DRIVER ($registered)"
@@ -65,6 +75,9 @@ install_all() {
 }
 
 uninstall_all() {
+    systemctl --user --quiet disable --now "$SERVICE" 2>/dev/null
+    rm -f "$UNITS/$SERVICE"
+    systemctl --user daemon-reload
     vrpathreg removedriver "$DRIVER" >/dev/null 2>&1
     rm -rf "$DATA"
     rm -f "$BIN/framebridge-agent"

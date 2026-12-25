@@ -1,0 +1,15 @@
+# Shows FrameBridge's battery warnings in the headset, also without a PC.
+# Runs exactly while SteamVR does. Installed and removed by AppRun.
+[Unit]
+Description=FrameBridge battery warnings in VR
+After=steamvr.service
+PartOf=steamvr.service
+
+[Service]
+ExecStart=%h/.local/bin/framebridge-agent --watch-battery
+Restart=on-failure
+RestartSec=10
+Nice=19
+
+[Install]
+WantedBy=steamvr.service

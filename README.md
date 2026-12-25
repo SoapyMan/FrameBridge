@@ -47,7 +47,7 @@ The window shows each step with its state: the SSH client in Windows, key login 
 
 **Developer Mode stays on** while you use FrameBridge: it reaches the Frame through it. Developer Mode also lets devices on your network in over SSH (with a paired key or the password, if you set one), adb and remote desktop, so keep the Frame on networks you trust and choose a strong password if you set one.
 
-What ends up on the Frame: `~/.local/bin/framebridge-agent`, and the SteamVR driver in `~/.local/share/framebridge`, registered with SteamVR through `vrpathreg`. Nothing in SteamVR's or Steam's own folders changes, and nothing runs as a service: the PC starts the agent for the length of its SSH session.
+What ends up on the Frame: `~/.local/bin/framebridge-agent`, its user service `framebridge-battery` in `~/.config/systemd/user`, and the SteamVR driver in `~/.local/share/framebridge`, registered with SteamVR through `vrpathreg`. Nothing in SteamVR's or Steam's own folders changes, and nothing runs as root. The PC starts the agent for the length of its SSH session; the service runs while SteamVR does and only shows the [battery warnings](#battery).
 
 ## Usage
 
@@ -121,7 +121,7 @@ The number on the tray icon is the Frame's charge in percent: white, yellow from
 - when the Frame is charged;
 - when it loses charge although it is plugged in.
 
-While capturing, the warnings show in the headset too.
+The low battery warnings show in the headset too, for 5 seconds, or as soon as you put it on. The Frame shows them by itself, so they also work while the PC is off or FrameBridge isn't running there. It uses the settings from the last connection. The warning about losing charge while plugged in comes from the PC, and shows in the headset only while capturing.
 
 "Remind me when the headset is off for 10 minutes but awake" (on by default) tells you once that a headset you took off is still running on its battery. It goes to sleep with its power button.
 
@@ -176,7 +176,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
 
 ## Uninstalling
 
-- **PC:** remove FrameBridge in Windows' installed apps. It first offers to remove FrameBridge from the Frame too: the agent, the SteamVR driver and this PC's key (`%USERPROFILE%\.ssh\framebridge_rsa`, also from the Frame's `~/.ssh/authorized_keys`). For that the Frame must be on and in Developer Mode. Then it asks whether to delete the settings and the log.
+- **PC:** remove FrameBridge in Windows' installed apps. It first offers to remove FrameBridge from the Frame too: the agent, its battery service, the SteamVR driver and this PC's key (`%USERPROFILE%\.ssh\framebridge_rsa`, also from the Frame's `~/.ssh/authorized_keys`). For that the Frame must be on and in Developer Mode. Then it asks whether to delete the settings and the log.
 - **Frame alone:** open the AppImage on the Frame and choose "Remove", or run it with `--uninstall`. From the source tree: `ssh steamos@<frame-ip> rm ~/.local/bin/framebridge-agent` and `.\driver\deploy.ps1 -Frame steamos@<frame-ip> -Unregister`.
 
 ## For developers
@@ -186,7 +186,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
 ```
   protocol/     the protocol in dependency-free C11: can be embedded in any keyboard
   agent/        framebridge-agent for the Frame: keys and pointer, X11 clipboard, X layout (setxkbmap),
-                keyboards and headset through OpenVR, battery, session over stdio
+                keyboards and headset through OpenVR, battery and its warnings, session over stdio
   driver/       SteamVR driver for the Frame: the virtual keyboard and mouse, and the mouse laser
   pc/           FrameBridge for Windows: tray, keyboard and mouse capture, clipboard, ssh, setup window
   packaging/    the Frame's AppImage and the PC's installer (build.ps1 in frame/ and windows/), icons

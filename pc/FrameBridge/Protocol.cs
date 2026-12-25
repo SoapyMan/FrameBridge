@@ -23,6 +23,7 @@ static class Protocol
     public const byte Settings = 12;
     public const byte Banner = 13;
     public const byte Screenshot = 14;
+    public const byte BatteryBanner = 15;
     public const byte Panel = 20;
     public const byte Headset = 21;
     public const byte Picture = 22;
@@ -65,12 +66,15 @@ static class Protocol
 
     // A picture to show in VR, or none (null): u16 width, u16 height, then
     // RGBA rows. The bitmap is 32 bpp ARGB, which Windows keeps as BGRA.
-    public static byte[] BannerFrame(Bitmap? picture)
+    public static byte[] BannerFrame(Bitmap? picture) =>
+        Frame(Banner, picture == null ? ReadOnlySpan<byte>.Empty : Pixels(picture));
+
+    // The warning the Frame shows by itself: 1 the first, 2 nearly empty.
+    public static byte[] BatteryBannerFrame(byte level, Bitmap picture) =>
+        Frame(BatteryBanner, Pixels(picture).Prepend(level).ToArray());
+
+    static byte[] Pixels(Bitmap picture)
     {
-        if (picture == null)
-        {
-            return Frame(Banner, ReadOnlySpan<byte>.Empty);
-        }
         var payload = new byte[4 + picture.Width * picture.Height * 4];
         BinaryPrimitives.WriteUInt16LittleEndian(payload, (ushort)picture.Width);
         BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(2), (ushort)picture.Height);
@@ -97,7 +101,7 @@ static class Protocol
         {
             picture.UnlockBits(bits);
         }
-        return Frame(Banner, payload);
+        return payload;
     }
 
     public static byte[] ClipboardFrame(ulong seq, string text)

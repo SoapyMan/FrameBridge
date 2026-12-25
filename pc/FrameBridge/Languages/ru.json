@@ -156,6 +156,7 @@
   "status.battery.last": "{0}% в {1}",
   "battery.low": "Заряд Frame: {0}%",
   "battery.low.detail": "Пора подумать о зарядке.",
+  "battery.vr": "Заряд Frame: не больше {0}%",
   "battery.very_low": "Заряд Frame: всего {0}%",
   "battery.very_low.detail": "Подключите зарядку, иначе он скоро выключится.",
   "battery.full": "Frame заряжен",

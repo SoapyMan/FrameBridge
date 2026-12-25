@@ -24,7 +24,9 @@ class VrKeyboard {
         // from the rest.
         std::string overlay;
     };
-    VrKeyboard();
+    // `banner_key`: the overlay set_banner() uses. SteamVR lets only one
+    // process have an overlay of a given key.
+    explicit VrKeyboard(const char* banner_key = "org.framebridge.capture");
     ~VrKeyboard();
     VrKeyboard(const VrKeyboard&) = delete;
     VrKeyboard& operator=(const VrKeyboard&) = delete;
@@ -90,6 +92,7 @@ class VrKeyboard {
     bool worn_changed_{};
     int activity_{-1};
     double next_worn_check_{};
+    const char* banner_key_;
     std::uint64_t banner_{};             // our overlay, 0 until made
     std::vector<unsigned char> banner_rgba_; // empty: hidden
     int banner_width_{}, banner_height_{};

@@ -18,6 +18,7 @@ target_include_directories(framebridge_protocol PUBLIC ../protocol)
 
 add_executable(framebridge-agent
     src/battery.cpp
+    src/battery_watch.cpp
     src/driver_input.cpp
     src/laser_mouse.cpp
     src/main.cpp
@@ -36,8 +37,10 @@ add_executable(framebridge-protocol-tests tests/protocol_tests.c)
 target_link_libraries(framebridge-protocol-tests PRIVATE framebridge_protocol)
 enable_testing()
 add_test(NAME protocol COMMAND framebridge-protocol-tests)
-add_executable(framebridge-battery-tests tests/battery_tests.cpp src/battery.cpp)
-target_include_directories(framebridge-battery-tests PRIVATE src)
+add_executable(framebridge-battery-tests tests/battery_tests.cpp src/battery.cpp src/battery_watch.cpp
+    src/vr_keyboard.cpp)
+target_include_directories(framebridge-battery-tests PRIVATE src ../third_party/openvr)
+target_link_libraries(framebridge-battery-tests PRIVATE framebridge_protocol ${CMAKE_DL_LIBS})
 add_test(NAME battery COMMAND framebridge-battery-tests)
 
 install(TARGETS framebridge-agent RUNTIME DESTINATION bin)

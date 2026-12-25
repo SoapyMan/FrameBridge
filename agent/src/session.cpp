@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <cstdlib>
 #include <iostream>
 #include <poll.h>
 #include <sstream>
@@ -211,6 +212,14 @@ void Session::apply_settings(const std::string& lines) {
                     pointer->wake();
                 }
             }
+        } else if (key == "battery_notify" || key == "battery_low") {
+            auto kept = battery_store_.settings();
+            if (key == "battery_notify") {
+                kept.notify = value == "1";
+            } else {
+                kept.low_percent = std::atoi(value.c_str());
+            }
+            battery_store_.save(kept);
         } else if (key == "layout") {
             // Keys held now were typed in the old layout; they come up
             // there too, as only their key codes travel.
@@ -275,6 +284,11 @@ bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_
             } else {
                 keyboard_->set_banner(0, 0, {}); // empty, or not a picture: hidden
             }
+        }
+        return true;
+    case FBR_BATTERY_BANNER:
+        if (length > 1) {
+            battery_store_.save_picture(payload[0], payload + 1, length - 1);
         }
         return true;
     case FBR_SCREENSHOT:

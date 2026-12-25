@@ -22,6 +22,9 @@ sealed class BatteryWatch
     // Of plugged-in charge lost before a charger counts as too weak: the
     // reading itself wavers by a percent.
     const int WeakChargerLoss = 3;
+    // On the charger for this long, it is unplugged anew: a loose cable
+    // doesn't repeat a warning, going away with a low battery does.
+    static readonly TimeSpan Charged = TimeSpan.FromSeconds(10);
     // A link gone for longer means that the Frame slept or was off.
     static readonly TimeSpan ShortGap = TimeSpan.FromMinutes(1);
 
@@ -34,6 +37,7 @@ sealed class BatteryWatch
 
     int warnedLevel_;       // 0 nothing said, 1 Low, 2 VeryLow
     int warnedAt_;          // the percentage it was said at
+    DateTime? pluggedSince_;
     bool chargingSeen_;     // below full on the cable since it was plugged in
     int pluggedPeak_ = -1;  // the most charge since it was plugged in; -1 unplugged
     bool weakSaid_;
@@ -47,8 +51,9 @@ sealed class BatteryWatch
         Last = battery;
         LastAt = now;
 
-        // Two percent, so that a loose cable doesn't repeat a warning.
-        if (warnedLevel_ > 0 && battery.Percent >= warnedAt_ + 2)
+        var charged = !battery.Plugged && pluggedSince_ is { } since && now - since >= Charged;
+        pluggedSince_ = battery.Plugged ? pluggedSince_ ?? now : null;
+        if (charged || battery.Percent >= warnedAt_ + 2)
         {
             warnedLevel_ = 0;
         }

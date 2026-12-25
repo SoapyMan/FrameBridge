@@ -62,6 +62,10 @@ enum fbr_type {
     /* client -> server: u8 1 to keep the room the cameras show, 0 for black
      * in its place: take a picture of what the wearer sees. */
     FBR_SCREENSHOT = 14,
+    /* client -> server: u8 1 (first) or 2 (nearly empty), then a picture as
+     * in BANNER: the battery warning the server keeps and shows in VR by
+     * itself, also without a client. */
+    FBR_BATTERY_BANNER = 15,
     /* server -> client: a keyboard is open on the Frame (docs/protocol.md):
      * u8 shown, u8 target (enum fbr_target), u8 typing_ok, UTF-8 language. */
     FBR_PANEL = 20,

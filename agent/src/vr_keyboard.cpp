@@ -29,7 +29,6 @@ constexpr double close_delay_seconds = 0.3;
 constexpr const char* panel_key = "org.framekeyboard.panel";
 // The serial our driver gives the mouse's laser, a controller to SteamVR.
 constexpr const char* laser_serial = "framebridge-laser";
-constexpr const char* banner_key = "org.framebridge.capture";
 // Where the banner hangs, relative to the headset: centred, a little below
 // the gaze and far enough to read without refocusing.
 constexpr float banner_metres_wide = 0.32f;
@@ -58,7 +57,7 @@ vr::IVRSystem* system_of(void* p) { return static_cast<vr::IVRSystem*>(p); }
 
 } // namespace
 
-VrKeyboard::VrKeyboard() = default;
+VrKeyboard::VrKeyboard(const char* banner_key) : banner_key_(banner_key) {}
 
 VrKeyboard::~VrKeyboard() {
     remove_screenshot_files();
@@ -165,7 +164,7 @@ void VrKeyboard::apply_banner() {
         return;
     }
     if (!banner_) {
-        const auto error = overlay->CreateOverlay(banner_key, "FrameBridge", &banner_);
+        const auto error = overlay->CreateOverlay(banner_key_, "FrameBridge", &banner_);
         if (error != vr::VROverlayError_None) {
             std::cerr << "framebridge-agent: no banner in VR: " << overlay->GetOverlayErrorNameFromEnum(error)
                       << '\n';

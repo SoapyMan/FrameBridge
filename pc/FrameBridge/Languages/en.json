@@ -156,6 +156,7 @@
   "status.battery.last": "{0}% at {1}",
   "battery.low": "Frame battery: {0}%",
   "battery.low.detail": "Time to think about charging it.",
+  "battery.vr": "Frame battery: {0}% or less",
   "battery.very_low": "Frame battery: only {0}%",
   "battery.very_low.detail": "Connect the charger, or it will switch off soon.",
   "battery.full": "The Frame is charged",

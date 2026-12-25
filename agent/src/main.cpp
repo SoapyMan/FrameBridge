@@ -3,6 +3,7 @@
 // helper) and gives the keys to a virtual keyboard on the Frame. Writes only
 // protocol frames to stdout; everything else goes to stderr, and neither ever
 // carries typed keys or clipboard contents.
+#include "battery_watch.hpp"
 #include "session.hpp"
 #include "driver_input.hpp"
 #include "laser_mouse.hpp"
@@ -31,6 +32,7 @@ namespace {
 void usage() {
     std::cerr << "usage: framebridge-agent [--stdio] [--keys auto|uinput|none] [--mouse auto|laser|uinput|none] [--no-clipboard] [--no-vr-keyboard]\n"
                  "       framebridge-agent --watch-vr-keyboard [seconds]\n"
+                 "       framebridge-agent --watch-battery\n"
                  "       framebridge-agent --self-test\n"
                  "       framebridge-agent --version\n";
 }
@@ -166,6 +168,8 @@ int main(int argc, char** argv) {
         } else if (argument == "--watch-vr-keyboard") {
             const double seconds = i + 1 < argc ? std::atof(argv[++i]) : 60;
             return watch_vr_keyboard(seconds > 0 ? seconds : 60);
+        } else if (argument == "--watch-battery") {
+            return framebridge::watch_battery();
         } else if (argument == "--self-test") {
             try {
                 return self_test();

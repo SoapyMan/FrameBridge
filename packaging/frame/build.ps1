@@ -17,7 +17,7 @@ $archive = Join-Path $env:TEMP 'framebridge-appimage-src.tar'
 if (Test-Path $archive) { Remove-Item $archive }
 tar.exe -cf $archive -C $root --exclude=build protocol agent/CMakeLists.txt agent/src agent/tests `
     third_party/openvr third_party/appimage-runtime driver/CMakeLists.txt driver/src driver/framebridge `
-    packaging/frame/AppRun packaging/frame/package.sh packaging/frame/framebridge.desktop packaging/framebridge.png LICENSE
+    packaging/frame/AppRun packaging/frame/package.sh packaging/frame/framebridge.desktop packaging/frame/framebridge-battery.service packaging/framebridge.png LICENSE
 if ($LASTEXITCODE -ne 0) { throw 'tar failed' }
 
 $dir = '/tmp/framebridge-appimage-build'
