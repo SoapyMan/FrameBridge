@@ -417,11 +417,13 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         settings_.Save();
     }
 
-    // Tells the agent whether the PC's mouse goes to it now, so the laser
+    // Tells the agent whether the PC's keyboard goes to it now, so it keeps
+    // the Frame's Wi-Fi awake, and whether the mouse does, so the laser
     // shows where the wearer looks at once, not at the first motion.
-    void SendMouseCaptured() =>
+    void SendCaptured() =>
         link_.Send(Protocol.SettingsFrame(new[]
         {
+            new KeyValuePair<string, string>("captured", capture_.Capturing ? "1" : "0"),
             new KeyValuePair<string, string>("mouse_captured", mouse_.Capturing ? "1" : "0"),
         }));
 
@@ -639,7 +641,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         {
             mouse_.SetCapturing(on);
             link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));
-            SendMouseCaptured();
+            SendCaptured();
             Indicate(true);
         }
         UpdateUi();
@@ -780,7 +782,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         capture_.SetCapturing(on);
         mouse_.SetCapturing(on && settings_.CaptureMouse && !automatic);
         link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));
-        SendMouseCaptured();
+        SendCaptured();
         Log.Write(on ? "capture on" : "capture off");
         Indicate(on);
         UpdateUi();

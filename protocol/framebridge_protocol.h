@@ -95,6 +95,10 @@ enum fbr_target {
 };
 
 #define FBR_HEARTBEAT_MS 500
+/* The server's instead while the client captures (SETTINGS captured=1): with
+ * power save on, a Wi-Fi chip that has just sent something stays awake, and
+ * what arrives meanwhile isn't held back at the access point. */
+#define FBR_CAPTURE_HEARTBEAT_MS 50
 /* Silence for this long ends the link: every held key is released. */
 #define FBR_TIMEOUT_MS 2500
 

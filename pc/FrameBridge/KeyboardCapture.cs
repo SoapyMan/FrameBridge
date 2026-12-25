@@ -11,7 +11,9 @@ namespace FrameBridge;
 // Windows, so neither side ever sees a release without its press (Ctrl held
 // for the capture hotkey still comes up in Windows). Injected input, such as
 // keys a streaming host types on this PC for the Frame, is never captured, so
-// nothing can loop back. The callback only queues; it never blocks.
+// nothing can loop back. The callback only queues; it never blocks. The hook
+// has a thread of its own, so keys don't wait for a busy UI thread; `gate_`
+// guards everything the two share.
 sealed class KeyboardCapture : IDisposable
 {
     const int WH_KEYBOARD_LL = 13;
@@ -35,11 +37,33 @@ sealed class KeyboardCapture : IDisposable
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern IntPtr GetModuleHandle(string? name);
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct MSG
+    {
+        public IntPtr hwnd;
+        public int message;
+        public IntPtr wParam, lParam;
+        public int time, x, y, lPrivate;
+    }
+
+    [DllImport("user32.dll")]
+    static extern int GetMessage(out MSG message, IntPtr window, uint min, uint max);
+    [DllImport("user32.dll")]
+    static extern bool PostThreadMessage(uint thread, int message, IntPtr wParam, IntPtr lParam);
+    [DllImport("kernel32.dll")]
+    static extern uint GetCurrentThreadId();
+    const int WM_QUIT = 0x12;
+
     // Bridge: FrameBridge took the key itself, neither side sees it.
     enum Owner { Pc, Frame, Bridge }
 
-    readonly HookProc proc_; // kept alive for as long as the hook exists
-    readonly IntPtr hook_;
+    readonly Thread thread_;
+    readonly ManualResetEventSlim ready_ = new();
+    readonly object gate_ = new();
+    HookProc? proc_; // kept alive for as long as the hook exists
+    IntPtr hook_;
+    uint threadId_;
+    Exception? failure_;
     readonly Dictionary<int, (Owner Owner, ushort Code)> held_ = new();
     readonly HashSet<int> modifiers_ = new(); // physical modifier VKs held
     readonly SynchronizationContext ui_;
@@ -54,10 +78,11 @@ sealed class KeyboardCapture : IDisposable
     string languageHotkey_ = "alt+shift";
     bool pairArmed_;
     int swallowedSpace_; // the Space id whose release is swallowed too
+    volatile bool capturing_;
 
-    public bool Capturing { get; private set; }
+    public bool Capturing => capturing_;
     public bool IncludeMedia { get; set; }
-    // Raised from the hook: queue it and return.
+    // Raised on the hook thread: queue it and return.
     public event Action<ushort, bool>? Key;
     // Raised on the UI thread when the hotkey is pressed.
     public event Action? HotkeyPressed;
@@ -72,26 +97,65 @@ sealed class KeyboardCapture : IDisposable
     public event Action<bool>? ScreenshotPressed;
 
     // "alt+shift", "ctrl+shift", "win+space", "ctrl+space" or "none".
-    public void SetLanguageHotkey(string value) => languageHotkey_ = value;
+    public void SetLanguageHotkey(string value)
+    {
+        lock (gate_)
+        {
+            languageHotkey_ = value;
+        }
+    }
 
     public KeyboardCapture(Hotkey hotkey)
     {
         hotkey_ = hotkey;
         ui_ = SynchronizationContext.Current ?? throw new InvalidOperationException("needs the UI thread");
+        thread_ = new Thread(Run) { IsBackground = true, Name = "keyboard hook", Priority = ThreadPriority.Highest };
+        thread_.Start();
+        ready_.Wait();
+        if (failure_ != null)
+        {
+            throw failure_;
+        }
+    }
+
+    void Run()
+    {
+        threadId_ = GetCurrentThreadId();
         proc_ = Callback;
         hook_ = SetWindowsHookEx(WH_KEYBOARD_LL, proc_, GetModuleHandle(null), 0);
         if (hook_ == IntPtr.Zero)
         {
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "SetWindowsHookEx");
+            failure_ = new Win32Exception(Marshal.GetLastWin32Error(), "SetWindowsHookEx (keyboard)");
+            ready_.Set();
+            return;
+        }
+        ready_.Set();
+        while (GetMessage(out _, IntPtr.Zero, 0, 0) > 0)
+        {
+            // Low-level hooks are called from this loop; it has nothing else to do.
+        }
+        UnhookWindowsHookEx(hook_);
+    }
+
+    public void SetHotkey(Hotkey hotkey)
+    {
+        lock (gate_)
+        {
+            hotkey_ = hotkey;
         }
     }
 
-    public void SetHotkey(Hotkey hotkey) => hotkey_ = hotkey;
     // The settings window records a new hotkey: the current ones pass
     // through as ordinary keys meanwhile.
     public bool HotkeysPaused { get; set; }
     // Null: no such hotkey.
-    public void SetMouseVrHotkey(Hotkey? hotkey) => mouseVrHotkey_ = hotkey;
+    public void SetMouseVrHotkey(Hotkey? hotkey)
+    {
+        lock (gate_)
+        {
+            mouseVrHotkey_ = hotkey;
+        }
+    }
 
     // A hotkey works with capture on or off and never reaches either side:
     // its press raises `pressed` once, its release is swallowed too.
@@ -115,11 +179,15 @@ sealed class KeyboardCapture : IDisposable
     }
 
     // Turning capture off leaves keys the Frame owns to finish there: their
-    // releases still go to the Frame, which also gets a release-all first.
+    // releases still go to the Frame, which also gets a release-all first:
+    // once this returns, no press is on its way from the hook any more.
     public void SetCapturing(bool on)
     {
-        Capturing = on;
-        pairArmed_ = false;
+        lock (gate_)
+        {
+            capturing_ = on;
+            pairArmed_ = false;
+        }
     }
 
     bool Held(params int[] vks) => vks.Any(modifiers_.Contains);
@@ -188,10 +256,21 @@ sealed class KeyboardCapture : IDisposable
         {
             return CallNextHookEx(hook_, code, message, data);
         }
+        bool taken;
+        lock (gate_)
+        {
+            taken = Take(data);
+        }
+        return taken ? 1 : CallNextHookEx(hook_, code, message, data);
+    }
+
+    // Whether the key is kept from Windows.
+    bool Take(IntPtr data)
+    {
         var key = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(data);
         if ((key.flags & LLKHF_INJECTED) != 0)
         {
-            return CallNextHookEx(hook_, code, message, data);
+            return false;
         }
         var up = (key.flags & LLKHF_UP) != 0;
         var extended = (key.flags & LLKHF_EXTENDED) != 0;
@@ -210,12 +289,12 @@ sealed class KeyboardCapture : IDisposable
         // The hotkeys toggle capture and Mouse in VR.
         if (!HotkeysPaused && key.vkCode == hotkey_.Vk && TakeHotkey(hotkey_, ref hotkeyHeld_, up, HotkeyPressed))
         {
-            return 1;
+            return true;
         }
         if (!HotkeysPaused && mouseVrHotkey_ is { } mouseVr && key.vkCode == mouseVr.Vk &&
             TakeHotkey(mouseVr, ref mouseVrHeld_, up, MouseVrHotkeyPressed))
         {
-            return 1;
+            return true;
         }
 
         // The keyboard driver's own fake Shift around navigation keys, and the
@@ -223,37 +302,37 @@ sealed class KeyboardCapture : IDisposable
         var scan = key.scanCode & 0xFF;
         if ((key.scanCode & 0x200) != 0 || (extended && scan is 0x2A or 0x36))
         {
-            return Capturing ? 1 : CallNextHookEx(hook_, code, message, data);
+            return Capturing;
         }
 
         var id = scan | (extended ? 0x100 : 0) | (key.vkCode << 16);
         if (!(up ? false : held_.ContainsKey(id)) && LanguageKey(key.vkCode, id, up))
         {
-            return 1;
+            return true;
         }
         if (!up)
         {
             if (held_.TryGetValue(id, out var holder))
             {
                 // Windows' own auto-repeat: the Frame repeats by itself.
-                return holder.Owner != Owner.Pc ? 1 : CallNextHookEx(hook_, code, message, data);
+                return holder.Owner != Owner.Pc;
             }
             if (Capturing && TakesScreenshots && key.vkCode == 0x2C && !Ctrl && !Alt && !Win)
             {
                 held_[id] = (Owner.Bridge, 0);
                 var shift = Shift;
                 ui_.Post(_ => ScreenshotPressed?.Invoke(shift), null);
-                return 1;
+                return true;
             }
             var evdev = ScanCodes.ToEvdev(scan, extended, key.vkCode, IncludeMedia);
             if (Capturing && evdev != 0)
             {
                 held_[id] = (Owner.Frame, evdev);
                 Key?.Invoke(evdev, true);
-                return 1;
+                return true;
             }
             held_[id] = (Owner.Pc, 0);
-            return CallNextHookEx(hook_, code, message, data);
+            return false;
         }
         if (held_.Remove(id, out var released) && released.Owner != Owner.Pc)
         {
@@ -261,12 +340,17 @@ sealed class KeyboardCapture : IDisposable
             {
                 Key?.Invoke(released.Code, false);
             }
-            return 1;
+            return true;
         }
-        return CallNextHookEx(hook_, code, message, data);
+        return false;
     }
 
-    public void Dispose() => UnhookWindowsHookEx(hook_);
+    public void Dispose()
+    {
+        SetCapturing(false);
+        PostThreadMessage(threadId_, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+        thread_.Join(1000);
+    }
 }
 
 // "Ctrl+Alt+F12": modifiers (Ctrl, Alt, Shift, Win) and one key named as in

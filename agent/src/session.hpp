@@ -43,6 +43,7 @@ class Session {
     bool write_all(const void* data, std::size_t size);
     MouseSink* mouse();
     void release_all();
+    void move_mouse();
     bool send_panel(const VrKeyboard::State& state);
     bool send_picture_part();
     bool send_battery_change();
@@ -53,6 +54,8 @@ class Session {
     std::unique_ptr<MouseSink> mouse_;
     bool mouse_failed_{};
     bool mouse_laser_{true};
+    int moved_x_{}, moved_y_{}; // motion of this read, not yet passed on
+    bool captured_{};       // the PC types or points here now: every millisecond counts
     bool mouse_captured_{}; // the PC's mouse goes to this session now
     // The headset has just gone on: until then (seconds of this session) the
     // laser stays where the wearer looks, as the head is still settling.

@@ -84,6 +84,18 @@ void Session::release_all() {
     }
 }
 
+// Motion that arrived together, as it does after a hitch in the network, is
+// one step: each on its own would overflow a reader's event queue and get lost.
+void Session::move_mouse() {
+    if (moved_x_ == 0 && moved_y_ == 0) {
+        return;
+    }
+    if (auto* pointer = mouse()) {
+        pointer->move(moved_x_, moved_y_);
+    }
+    moved_x_ = moved_y_ = 0;
+}
+
 bool Session::write_all(const void* data, std::size_t size) {
     const auto* bytes = static_cast<const char*>(data);
     while (size > 0) {
@@ -205,6 +217,8 @@ void Session::apply_settings(const std::string& lines) {
                 }
             }
             std::cerr << "framebridge-agent: mouse in VR " << (laser ? "on" : "off") << '\n';
+        } else if (key == "captured") {
+            captured_ = value == "1";
         } else if (key == "mouse_captured") {
             mouse_captured_ = value == "1";
             if (mouse_captured_) {
@@ -248,10 +262,8 @@ bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_
     case FBR_MOUSE_MOVE:
         centre_until_ = 0; // the user aims now
         if (length >= 4) {
-            if (auto* pointer = mouse()) {
-                pointer->move(static_cast<std::int16_t>(fbr_get_u16(payload)),
-                              static_cast<std::int16_t>(fbr_get_u16(payload + 2)));
-            }
+            moved_x_ += static_cast<std::int16_t>(fbr_get_u16(payload));
+            moved_y_ += static_cast<std::int16_t>(fbr_get_u16(payload + 2));
         }
         return true;
     case FBR_MOUSE_WHEEL:
@@ -332,6 +344,7 @@ int Session::run() {
     auto last_received = Clock::now();
     auto last_sent = Clock::now();
     auto last_maintain = Clock::now();
+    auto last_upkeep = Clock::now();
     constexpr double abandoned_after_seconds = 30;
     constexpr double battery_every_seconds = 5;
     auto last_battery = Clock::now();
@@ -357,9 +370,10 @@ int Session::run() {
             }
         }
         const int ready = ::poll(descriptors.data(), descriptors.size(),
-                                 !picture_.empty()                              ? 0
+                                 !picture_.empty()                           ? 0
                                  : keyboard_ && keyboard_->screenshot_busy() ? 20
-                                                                                : 100);
+                                 : captured_ ? FBR_CAPTURE_HEARTBEAT_MS
+                                             : 100);
         if (ready < 0 && errno != EINTR) {
             release_all();
             return 1;
@@ -394,11 +408,23 @@ int Session::run() {
                         return 1;
                     }
                     if (result == FBR_FRAME) {
+                        if (type != FBR_MOUSE_MOVE) {
+                            move_mouse(); // a click lands where the motion before it led
+                        }
                         dispatch(type, frame, length);
                     }
                 }
+                move_mouse();
             }
         }
+        // A mouse sends up to 1000 frames a second, and the rest of this pass
+        // (SteamVR, X) takes about as long as the next one needs to arrive.
+        constexpr double upkeep_every_seconds = 0.01;
+        if (ready == 1 && descriptors[0].revents != 0 && picture_.empty() &&
+            seconds_since(last_upkeep) < upkeep_every_seconds) {
+            continue;
+        }
+        last_upkeep = Clock::now();
         layout_.maintain();
         if (keyboard_) {
             if (const auto change = keyboard_->poll(seconds_since(started))) {
@@ -492,7 +518,7 @@ int Session::run() {
             std::cerr << "framebridge-agent: peer gone, exiting\n";
             return 0;
         }
-        if (seconds_since(last_sent) * 1000 >= FBR_HEARTBEAT_MS) {
+        if (seconds_since(last_sent) * 1000 >= (captured_ && !quiet ? FBR_CAPTURE_HEARTBEAT_MS : FBR_HEARTBEAT_MS)) {
             if (!send(FBR_HEARTBEAT, nullptr, 0)) {
                 release_all();
                 return 1;

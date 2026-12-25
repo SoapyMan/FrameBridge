@@ -222,7 +222,7 @@ sealed class AgentLink : IDisposable
             Connected?.Invoke();
 
             using var done = CancellationTokenSource.CreateLinkedTokenSource(stop_.Token);
-            var writer = new Thread(() => Write(input, done.Token)) { IsBackground = true, Name = "agent writer" };
+            var writer = new Thread(() => Write(input, done.Token)) { IsBackground = true, Name = "agent writer", Priority = ThreadPriority.Highest };
             writer.Start();
             var watchdog = new Thread(() =>
             {
@@ -328,6 +328,7 @@ sealed class AgentLink : IDisposable
     void Write(Stream input, CancellationToken token)
     {
         var heartbeat = Protocol.Frame(Protocol.Heartbeat, ReadOnlySpan<byte>.Empty);
+        var batch = new FrameBatch();
         try
         {
             while (!token.IsCancellationRequested)
@@ -336,8 +337,15 @@ sealed class AgentLink : IDisposable
                 {
                     frame = heartbeat;
                 }
-                input.Write(frame);
-                // Every key goes out at once; the batching ssh does is enough.
+                // Every key goes out at once. What piled up behind a slow
+                // write goes together, its mouse motion added up.
+                batch.Clear();
+                batch.Add(frame);
+                while (batch.Length < 16 * 1024 && outgoing_.TryTake(out frame))
+                {
+                    batch.Add(frame);
+                }
+                input.Write(batch.Bytes);
                 input.Flush();
             }
         }

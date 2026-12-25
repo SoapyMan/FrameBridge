@@ -90,7 +90,7 @@ sealed class MouseCapture : IDisposable
 
     public MouseCapture()
     {
-        thread_ = new Thread(Run) { IsBackground = true, Name = "mouse hook" };
+        thread_ = new Thread(Run) { IsBackground = true, Name = "mouse hook", Priority = ThreadPriority.Highest };
         thread_.Start();
         ready_.Wait();
         if (failure_ != null)
