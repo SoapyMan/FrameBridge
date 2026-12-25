@@ -16,7 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Languages\*.json" LogicalName="lang.%(Filename).json" />
+    <ProjectReference Include="..\Core\FrameBridge.Core.csproj" />
   </ItemGroup>
 
 </Project>

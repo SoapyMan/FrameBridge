@@ -1,0 +1,12 @@
+namespace FrameBridge;
+
+// The core's way to Windows: low-level hooks, the clipboard and the installed
+// keyboard layouts.
+sealed class WindowsPlatform : IPlatform
+{
+    public ILayouts Layouts { get; } = new Layouts();
+    public IDisposable CaptureKeyboard(KeyRouter router) => new KeyboardCapture(router);
+    public IMouseCapture CaptureMouse() => new MouseCapture();
+    public IClipboard OpenClipboard() => new WindowsClipboard();
+    public int KeyCode(string name) => (int)Enum.Parse<Keys>(name, true);
+}

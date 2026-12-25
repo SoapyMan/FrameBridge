@@ -16,7 +16,12 @@ enum HeadsetCaptureMode { Off, ControllersOff, Always }
 // sees, for the clipboard, a file or both, or goes to the Frame as a key.
 enum ScreenshotMode { Off, Clipboard, File, Both }
 
-// %APPDATA%\FrameBridge\settings.json. Holds no secrets: ssh authenticates with
+// Where capture shows on the PC's screen: a banner of ours, a notification of
+// the system's, or only the tray icon.
+enum IndicatorMode { Overlay, Notification, Off }
+enum IndicatorPosition { TopCenter, BottomCenter, TopRight, BottomRight }
+
+// %APPDATA%\FrameBridge\settings.json (~/.config/FrameBridge on Linux). Holds no secrets: ssh authenticates with
 // the user's own key, as configured for OpenSSH.
 sealed class Settings
 {

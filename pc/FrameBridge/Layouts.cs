@@ -6,7 +6,7 @@ namespace FrameBridge;
 // The keyboard layouts installed in Windows, as the Frame's XKB layout
 // names: the Frame types the PC's language by switching its X servers'
 // layout (the agent's `layout` setting), since its keys travel as codes.
-static class Layouts
+sealed class Layouts : ILayouts
 {
     [DllImport("user32.dll")]
     static extern int GetKeyboardLayoutList(int count, IntPtr[]? list);
@@ -20,22 +20,27 @@ static class Layouts
     static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
     const int WM_INPUTLANGCHANGEREQUEST = 0x50;
 
-    public static IntPtr[] Installed()
+    static KeyboardLayout Describe(IntPtr layout) => new(layout, ToXkb(layout), ShortName(layout));
+
+    public IReadOnlyList<KeyboardLayout> Installed()
     {
         var count = GetKeyboardLayoutList(0, null);
         var list = new IntPtr[count];
         GetKeyboardLayoutList(count, list);
-        return list;
+        return Array.ConvertAll(list, Describe);
     }
 
     // The layout of the window the user types into on the PC.
-    public static IntPtr Foreground() =>
-        GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), out _));
+    public KeyboardLayout? Current()
+    {
+        var layout = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), out _));
+        return layout == IntPtr.Zero ? null : Describe(layout);
+    }
 
     // Makes the foreground window use `layout`, so the PC continues in the
     // language last typed on the Frame.
-    public static void Activate(IntPtr layout) =>
-        PostMessage(GetForegroundWindow(), WM_INPUTLANGCHANGEREQUEST, IntPtr.Zero, layout);
+    public void Activate(KeyboardLayout layout) =>
+        PostMessage(GetForegroundWindow(), WM_INPUTLANGCHANGEREQUEST, IntPtr.Zero, (IntPtr)layout.Id);
 
     static CultureInfo? Culture(IntPtr layout)
     {
@@ -50,7 +55,7 @@ static class Layouts
     }
 
     // The short name the indicator shows: RU, EN, DE...
-    public static string ShortName(IntPtr layout) =>
+    static string ShortName(IntPtr layout) =>
         Culture(layout)?.TwoLetterISOLanguageName.ToUpperInvariant() ?? "??";
 
     // XKB names differ from language codes where a country names the layout.
@@ -68,7 +73,7 @@ static class Layouts
         ["fr-BE"] = "be", ["nl-BE"] = "be", ["es-MX"] = "latam", ["sr-Latn-RS"] = "rs(latin)",
     };
 
-    public static string ToXkb(IntPtr layout)
+    static string ToXkb(IntPtr layout)
     {
         var culture = Culture(layout);
         if (culture == null)

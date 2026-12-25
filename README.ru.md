@@ -166,7 +166,7 @@ FrameBridge живёт в трее. Его значок, шлем, серый б
 | `AwakeReminder`, `AwakeReminderMinutes` | `true`, `10` | напоминание, что шлем снят, но не спит, и через сколько минут |
 | `UiLanguage` | пусто | язык интерфейса: `en`, `ru` или другой из `languages`; пусто: как в Windows |
 
-**Язык интерфейса.** FrameBridge есть на английском и русском и следует языку Windows, если в «Язык интерфейса» не выбран другой. Строки лежат в `pc/FrameBridge/Languages/<tag>.json`: плоский JSON вида ключ → текст. Чтобы добавить язык без пересборки, положите такой файл (например, `de.json`) в `%APPDATA%\FrameBridge\languages` и перезапустите FrameBridge; недостающие ключи показываются по-английски, а файл с именем встроенного языка дополняет и переопределяет его строки.
+**Язык интерфейса.** FrameBridge есть на английском и русском и следует языку Windows, если в «Язык интерфейса» не выбран другой. Строки лежат в `pc/Core/Languages/<tag>.json`: плоский JSON вида ключ → текст. Чтобы добавить язык без пересборки, положите такой файл (например, `de.json`) в `%APPDATA%\FrameBridge\languages` и перезапустите FrameBridge; недостающие ключи показываются по-английски, а файл с именем встроенного языка дополняет и переопределяет его строки.
 
 ## Если что-то не работает
 
@@ -191,7 +191,9 @@ FrameBridge живёт в трее. Его значок, шлем, серый б
   agent/        framebridge-agent для Frame: клавиши и указатель, буфер обмена X11, раскладка X (setxkbmap),
                 клавиатуры и шлем через OpenVR, батарея и предупреждения о ней, сессия через stdio
   driver/       драйвер SteamVR для Frame: виртуальные клавиатура и мышь и лазер мыши
-  pc/           FrameBridge для Windows: трей, захват клавиатуры и мыши, буфер обмена, ssh, окно настройки
+  pc/Core/      часть ПК без привязки к системе: связь по ssh, правила захвата, настройки, привязка, языки
+  pc/FrameBridge/  остальное для Windows: перехват, буфер обмена, раскладки, трей и окна
+  pc/Tests/     проверки правил из Core
   packaging/    AppImage для Frame и установщик для ПК (build.ps1 в frame/ и windows/), значки
   tools/        agent_probe.py: проверка агента с ПК, ничего не печатает
   docs/         protocol.md (формат обмена), commit_messages.md (правила коммитов)
@@ -210,12 +212,13 @@ FrameBridge.exe (трей) ──ssh -T steamos@frame ~/.local/bin/framebridge-a
 - **Устройствами ввода владеет драйвер.** Компоновщик SteamVR открывает клавиатуры и мыши только при своём запуске, поэтому созданные позже устройства никуда бы не печатали. Драйвер создаёт «FrameBridge Keyboard» и «FrameBridge Mouse», когда SteamVR его загружает, и держит их при переподключениях агента. Агент шлёт клавиши, движение указателя и команды лазера через сокет драйвера `$XDG_RUNTIME_DIR/framebridge-laser.sock`; без драйвера он создаёт свои устройства uinput.
 - **Лазер** — контроллер SteamVR с ролью treadmill, поэтому настоящие контроллеры остаются в обеих руках. Его собственный профиль ввода привязывает курок, b и x к кликам, джойстик к прокрутке, system к дашборду, а `a` только к захвату указателя дашборда. Если дашборд закрылся посреди перетаскивания, SteamVR теряет его указатель и не отвечает на этот запрос; тогда драйвер на две секунды подключает невидимый вспомогательный контроллер, и указатель освобождается.
 - **Интерфейсы.** Клавиши идут через `KeySink` (`agent/src/key_sink.hpp`), мышь через `MouseSink` (`agent/src/mouse_sink.hpp`; протокол передаёт относительное движение, так что что двигать, решает получатель), буфер обмена через `Clipboard` (`agent/src/clipboard.hpp`; сейчас X11, можно добавить Wayland). Другая клавиатура может говорить по протоколу напрямую через `protocol/framebridge_protocol.{h,c}`.
+- **Часть ПК разделена.** `pc/Core` не знает об операционной системе: перехват, буфер обмена и раскладки доступны ему через `IPlatform`, а трей и окна через `IShell` (`pc/Core/Platform.cs`). `Bridge` начинает и заканчивает захват, `KeyRouter` решает, какой стороне достанется каждая клавиша.
 - **OpenVR** загружается из SteamVR во время работы (`VrKeyboard`, `agent/src/vr_keyboard.{hpp,cpp}`), так что агент работает без SteamVR и никогда его не запускает.
-- **Настройка** (`pc/FrameBridge/SetupDialog.cs`, `FrameDiscovery.cs`) находит Frame через службу devkit от Valve (`_steamos-devkit._tcp` по mDNS) и привязывается через её `/register` на порту 32000.
+- **Настройка** (`pc/Core/FrameSetup.cs`, `FrameDiscovery.cs`) находит Frame через службу devkit от Valve (`_steamos-devkit._tcp` по mDNS) и привязывается через её `/register` на порту 32000.
 
 ### Сборка
 
-[GitHub Actions](https://github.com/SoapyMan/FrameBridge/actions/workflows/build.yml) собирает оба пакета при каждом изменении в `main`: AppImage на ARM-машине, затем установщик с ним внутри. На странице запуска они лежат в «Artifacts», а их SHA-256 — в сводке.
+[GitHub Actions](https://github.com/SoapyMan/FrameBridge/actions/workflows/build.yml) собирает оба пакета при каждом изменении в `main`: AppImage на ARM-машине, затем установщик с ним внутри. На странице запуска они лежат в «Artifacts», а их SHA-256 — в сводке. Проверки `pc/Core` идут там же, на Linux и Windows.
 
 Вручную Frame может собрать свои бинарники сам: скрипты копируют исходники во временную папку на нём, собирают с самым низким приоритетом в один поток (чтобы VR не тормозил) и удаляют папку. Нужны PowerShell на ПК и вход на Frame по ключу.
 
@@ -229,6 +232,7 @@ FrameBridge.exe (трей) ──ssh -T steamos@frame ~/.local/bin/framebridge-a
 ```powershell
 .\agent\deploy.ps1 -Frame steamos@<frame-ip> -SelfTest
 .\driver\deploy.ps1 -Frame steamos@<frame-ip> -Register
+dotnet run --project .\pc\Tests
 dotnet build .\pc\FrameBridge -c Release
 ```
 

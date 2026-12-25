@@ -66,42 +66,20 @@ static class Protocol
     }
 
     // A picture to show in VR, or none (null): u16 width, u16 height, then
-    // RGBA rows. The bitmap is 32 bpp ARGB, which Windows keeps as BGRA.
-    public static byte[] BannerFrame(Bitmap? picture) =>
+    // RGBA rows.
+    public static byte[] BannerFrame(RgbaImage? picture) =>
         Frame(Banner, picture == null ? ReadOnlySpan<byte>.Empty : Pixels(picture));
 
     // The warning the Frame shows by itself: 1 the first, 2 nearly empty.
-    public static byte[] BatteryBannerFrame(byte level, Bitmap picture) =>
+    public static byte[] BatteryBannerFrame(byte level, RgbaImage picture) =>
         Frame(BatteryBanner, Pixels(picture).Prepend(level).ToArray());
 
-    static byte[] Pixels(Bitmap picture)
+    static byte[] Pixels(RgbaImage picture)
     {
-        var payload = new byte[4 + picture.Width * picture.Height * 4];
+        var payload = new byte[4 + picture.Pixels.Length];
         BinaryPrimitives.WriteUInt16LittleEndian(payload, (ushort)picture.Width);
         BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(2), (ushort)picture.Height);
-        var bits = picture.LockBits(new Rectangle(0, 0, picture.Width, picture.Height),
-                                    System.Drawing.Imaging.ImageLockMode.ReadOnly,
-                                    System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        try
-        {
-            var row = new byte[picture.Width * 4];
-            for (var y = 0; y < picture.Height; ++y)
-            {
-                System.Runtime.InteropServices.Marshal.Copy(bits.Scan0 + y * bits.Stride, row, 0, row.Length);
-                var at = 4 + y * row.Length;
-                for (var x = 0; x < row.Length; x += 4)
-                {
-                    payload[at + x] = row[x + 2];     // R
-                    payload[at + x + 1] = row[x + 1]; // G
-                    payload[at + x + 2] = row[x];     // B
-                    payload[at + x + 3] = row[x + 3]; // A
-                }
-            }
-        }
-        finally
-        {
-            picture.UnlockBits(bits);
-        }
+        picture.Pixels.CopyTo(payload, 4);
         return payload;
     }
 

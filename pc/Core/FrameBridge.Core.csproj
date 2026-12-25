@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What every PC version shares: no window, no hook, nothing of one
+       operating system. Those are reached through Platform.cs. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>FrameBridge.Core</AssemblyName>
+    <RootNamespace>FrameBridge</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Languages\*.json" LogicalName="lang.%(Filename).json" />
+    <InternalsVisibleTo Include="FrameBridge" />
+    <InternalsVisibleTo Include="FrameBridge.Tests" />
+  </ItemGroup>
+
+</Project>

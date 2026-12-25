@@ -1,6 +1,7 @@
 # Builds both packages from the sources: the Frame's AppImage, then the
 # Windows installer with it inside. Nothing is published: the packages and
-# their SHA-256 are the run's artifacts and summary.
+# their SHA-256 are the run's artifacts and summary. Also checks the PC's
+# core on Linux and Windows.
 name: Build
 
 on:
@@ -19,6 +20,24 @@ concurrency:
 
 # Actions are pinned to commits; the tag they had is next to each.
 jobs:
+  core:
+    name: Core on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+      - name: Check the core's rules
+        run: dotnet run --project pc/Tests
+
   frame:
     name: AppImage for the Frame
     # Its glibc and libstdc++ are older than SteamOS's, so what is built here

@@ -166,7 +166,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
 | `AwakeReminder`, `AwakeReminderMinutes` | `true`, `10` | the reminder that the headset is off but awake, and after how long |
 | `UiLanguage` | empty | interface language: `en`, `ru` or another from `languages`; empty: as Windows |
 
-**Interface language.** FrameBridge comes in English and Russian and follows Windows unless "Interface language" says otherwise. The strings are in `pc/FrameBridge/Languages/<tag>.json`, flat JSON of key → text. To add a language without rebuilding, put such a file (for example `de.json`) into `%APPDATA%\FrameBridge\languages` and restart FrameBridge; missing keys show in English, and a file named after a built-in language adds to and overrides its strings.
+**Interface language.** FrameBridge comes in English and Russian and follows Windows unless "Interface language" says otherwise. The strings are in `pc/Core/Languages/<tag>.json`, flat JSON of key → text. To add a language without rebuilding, put such a file (for example `de.json`) into `%APPDATA%\FrameBridge\languages` and restart FrameBridge; missing keys show in English, and a file named after a built-in language adds to and overrides its strings.
 
 ## If something doesn't work
 
@@ -191,7 +191,9 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
   agent/        framebridge-agent for the Frame: keys and pointer, X11 clipboard, X layout (setxkbmap),
                 keyboards and headset through OpenVR, battery and its warnings, session over stdio
   driver/       SteamVR driver for the Frame: the virtual keyboard and mouse, and the mouse laser
-  pc/           FrameBridge for Windows: tray, keyboard and mouse capture, clipboard, ssh, setup window
+  pc/Core/      the PC side without the system: ssh link, capture rules, settings, setup, languages
+  pc/FrameBridge/  the rest for Windows: hooks, clipboard, layouts, tray and windows
+  pc/Tests/     checks of the core's rules
   packaging/    the Frame's AppImage and the PC's installer (build.ps1 in frame/ and windows/), icons
   tools/        agent_probe.py: checks the agent from the PC, types nothing
   docs/         protocol.md (wire format), commit_messages.md (commit rules)
@@ -210,12 +212,13 @@ FrameBridge.exe (tray) ──ssh -T steamos@frame ~/.local/bin/framebridge-agent
 - **The driver owns the input devices.** SteamVR's compositor reads keyboards and mice only when it starts, so devices made later would type nowhere. The driver makes "FrameBridge Keyboard" and "FrameBridge Mouse" when SteamVR loads it and keeps them across agent reconnects. The agent sends keys, pointer motion and laser commands over the driver's socket `$XDG_RUNTIME_DIR/framebridge-laser.sock`; without the driver it makes its own uinput devices.
 - **The laser** is a SteamVR controller with the treadmill role, so the real controllers keep both hands. Its own input profile binds trigger, b and x to clicks, the joystick to scrolling, system to the dashboard, and `a` only to taking the dashboard pointer. When the dashboard closes in the middle of a drag, SteamVR loses its pointer and ignores that request; the driver then connects an invisible helper controller for two seconds, which frees the pointer.
 - **Interfaces.** Keys go through `KeySink` (`agent/src/key_sink.hpp`), the mouse through `MouseSink` (`agent/src/mouse_sink.hpp`; the protocol carries relative motion, so the receiver decides what it moves) and the clipboard through `Clipboard` (`agent/src/clipboard.hpp`; X11 now, Wayland can be added). Another keyboard can speak the protocol directly with `protocol/framebridge_protocol.{h,c}`.
+- **The PC side is split.** `pc/Core` knows no operating system: it reaches hooks, clipboard and layouts through `IPlatform`, and the tray and windows through `IShell` (`pc/Core/Platform.cs`). `Bridge` starts and ends capture, `KeyRouter` decides which side gets each key.
 - **OpenVR** is loaded at run time from SteamVR (`VrKeyboard`, `agent/src/vr_keyboard.{hpp,cpp}`), so the agent runs without SteamVR and never starts it.
-- **Setup** (`pc/FrameBridge/SetupDialog.cs`, `FrameDiscovery.cs`) finds Frames through Valve's devkit service (`_steamos-devkit._tcp` over mDNS) and pairs through its `/register` on port 32000.
+- **Setup** (`pc/Core/FrameSetup.cs`, `FrameDiscovery.cs`) finds Frames through Valve's devkit service (`_steamos-devkit._tcp` over mDNS) and pairs through its `/register` on port 32000.
 
 ### Building
 
-[GitHub Actions](https://github.com/SoapyMan/FrameBridge/actions/workflows/build.yml) builds both packages for every change on `main`: the AppImage on an ARM machine, then the installer with it inside. A run's page has them under "Artifacts", with their SHA-256 in the summary.
+[GitHub Actions](https://github.com/SoapyMan/FrameBridge/actions/workflows/build.yml) builds both packages for every change on `main`: the AppImage on an ARM machine, then the installer with it inside. A run's page has them under "Artifacts", with their SHA-256 in the summary. The checks of `pc/Core` run there on Linux and Windows.
 
 By hand, the Frame can build its own binaries: the scripts copy the sources to a temporary folder there, build at idle priority with one job (so VR keeps running smoothly) and remove the folder. They need PowerShell on the PC and key login to the Frame.
 
@@ -229,6 +232,7 @@ For development, straight onto the Frame:
 ```powershell
 .\agent\deploy.ps1 -Frame steamos@<frame-ip> -SelfTest
 .\driver\deploy.ps1 -Frame steamos@<frame-ip> -Register
+dotnet run --project .\pc\Tests
 dotnet build .\pc\FrameBridge -c Release
 ```
 

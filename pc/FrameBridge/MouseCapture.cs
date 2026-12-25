@@ -10,7 +10,7 @@ namespace FrameBridge;
 // returns where it was. Buttons follow the same ownership rule as keys: a
 // button pressed before capture comes up in Windows, one pressed during it
 // comes up on the Frame. Injected input is never captured.
-sealed class MouseCapture : IDisposable
+sealed class MouseCapture : IMouseCapture
 {
     const int WH_MOUSE_LL = 14;
     const int WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202,

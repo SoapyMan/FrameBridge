@@ -12,7 +12,8 @@ static class Program
             ApplicationConfiguration.Initialize();
             Ui.Load(args.Length > 2 ? args[2] : "");
             using var preview = new CaptureIndicator();
-            preview.ShowCapturing("Ctrl+Alt+F12", true);
+            var (title, detail) = Bridge.CapturingText("Ctrl+Alt+F12", true, "");
+            preview.ShowCapturing(title, detail);
             using var image = new Bitmap(preview.Width, preview.Height);
             preview.DrawToBitmap(image, new Rectangle(Point.Empty, preview.Size));
             image.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
@@ -29,7 +30,8 @@ static class Program
             using var image = new Bitmap(window.Width, window.Height);
             window.DrawToBitmap(image, new Rectangle(Point.Empty, window.Size));
             image.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
-            using var banner = CaptureIndicator.RenderCapturingForVr("Ctrl+Alt+F12", true, "RU");
+            var (title, detail) = Bridge.CapturingText("Ctrl+Alt+F12", true, "RU");
+            using var banner = CaptureIndicator.RenderForVr(title, detail, false);
             banner.Save(Path.ChangeExtension(args[1], ".vr.png"), System.Drawing.Imaging.ImageFormat.Png);
             return;
         }

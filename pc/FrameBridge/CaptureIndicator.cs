@@ -3,14 +3,11 @@ using System.Runtime.InteropServices;
 
 namespace FrameBridge;
 
-enum IndicatorMode { Overlay, Notification, Off }
-enum IndicatorPosition { TopCenter, BottomCenter, TopRight, BottomRight }
-
 // A banner on the screen the mouse is on, shown for as long as the Frame
 // holds the keyboard, so typing on the PC never seems to vanish. It never
 // takes focus or clicks: the mouse passes through it to whatever is below.
 // Brief messages ("keyboard back on the PC") use the same banner.
-sealed class CaptureIndicator : Form
+sealed class CaptureIndicator : Form, IIndicator
 {
     const int WS_EX_LAYERED = 0x80000, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80,
               WS_EX_NOACTIVATE = 0x8000000, WS_EX_TOPMOST = 0x8;
@@ -68,32 +65,17 @@ sealed class CaptureIndicator : Form
     }
 
     // Stays until Clear() or the next message.
-    public void ShowCapturing(string hotkey, bool mouse, string language = "")
+    public void ShowCapturing(string title, string detail)
     {
         persistent_ = true;
         hide_.Stop();
-        // With the mouse captured the tray icon can't be clicked: only the hotkey helps.
-        var (title, detail) = CapturingText(hotkey, mouse, language);
         Present(title, detail, Accent);
     }
 
-    static (string Title, string Detail) CapturingText(string hotkey, bool mouse, string language)
-    {
-        var tail = language.Length > 0 ? "  ·  " + language : "";
-        return (Ui.T(mouse ? "banner.keyboard_mouse" : "banner.keyboard") + tail,
-                Ui.T(mouse ? "banner.keyboard_mouse.detail" : "banner.keyboard.detail", hotkey));
-    }
-
-    // The capture banner as a picture for the headset: the same look, at a
-    // fixed size that stays sharp at arm's length, rounded corners left
-    // transparent. Drawn with GDI+, which keeps the alpha channel that GDI
-    // text (TextRenderer) would clear.
-    public static Bitmap RenderCapturingForVr(string hotkey, bool mouse, string language)
-    {
-        var (title, detail) = CapturingText(hotkey, mouse, language);
-        return RenderForVr(title, detail, false);
-    }
-
+    // A banner as a picture for the headset: the same look, at a fixed size
+    // that stays sharp at arm's length, rounded corners left transparent.
+    // Drawn with GDI+, which keeps the alpha channel that GDI text
+    // (TextRenderer) would clear.
     // `calm`: the blue stripe of a passing message, not the orange of capture.
     public static Bitmap RenderForVr(string title, string detail, bool calm)
     {
@@ -133,6 +115,36 @@ sealed class CaptureIndicator : Form
         g.DrawString(title, titleFont, white, left, pad / 2f);
         g.DrawString(detail, detailFont, grey, left, pad / 2f + titleSize.Height);
         return picture;
+    }
+
+    // Windows keeps 32 bpp ARGB as BGRA.
+    public static RgbaImage ToRgba(Bitmap picture)
+    {
+        var pixels = new byte[picture.Width * picture.Height * 4];
+        var bits = picture.LockBits(new Rectangle(0, 0, picture.Width, picture.Height),
+                                    System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                                    System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        try
+        {
+            var row = new byte[picture.Width * 4];
+            for (var y = 0; y < picture.Height; ++y)
+            {
+                Marshal.Copy(bits.Scan0 + y * bits.Stride, row, 0, row.Length);
+                var at = y * row.Length;
+                for (var x = 0; x < row.Length; x += 4)
+                {
+                    pixels[at + x] = row[x + 2];     // R
+                    pixels[at + x + 1] = row[x + 1]; // G
+                    pixels[at + x + 2] = row[x];     // B
+                    pixels[at + x + 3] = row[x + 3]; // A
+                }
+            }
+        }
+        finally
+        {
+            picture.UnlockBits(bits);
+        }
+        return new RgbaImage(picture.Width, picture.Height, pixels);
     }
 
     public void ShowMessage(string title, string detail, int milliseconds, bool warning = false)

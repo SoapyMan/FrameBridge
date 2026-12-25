@@ -1,13 +1,13 @@
 # FrameBridge development
 
 The PC's keyboard, mouse and clipboard for a Steam Frame: a Windows tray
-helper (`pc/`), an agent on the Frame (`agent/`), a SteamVR driver that owns
+helper (`pc/`: `Core` for every system, `FrameBridge` for Windows), an agent on the Frame (`agent/`), a SteamVR driver that owns
 the virtual keyboard and mouse and the mouse laser (`driver/`, it builds the
 agent's uinput code in) and the protocol between them
 (`protocol/`, `docs/protocol.md`). Read `README.md` before changing behavior.
 The README is in English (`README.md`) and Russian (`README.ru.md`): change both in the same
 commit, with the same structure, links and language switcher, and name interface items as
-`pc/FrameBridge/Languages/<tag>.json` names them in that language.
+`pc/Core/Languages/<tag>.json` names them in that language.
 
 - **Builds on the Frame** (`agent/deploy.ps1`, `driver/deploy.ps1`, `packaging/frame/build.ps1`) run at idle priority with one
   job (`nice -n 19 ionice -c3 ... -j1`): parallel builds starved
@@ -20,6 +20,8 @@ commit, with the same structure, links and language switcher, and name interface
   link loss, silence, end of stream, headset off and exit.
 - Tests that create input devices grab them exclusively and never type into
   the user's focused application.
+- `pc/Core` stays free of any operating system and window toolkit: what needs one goes behind
+  `IPlatform` or `IShell`. Run `dotnet run --project pc/Tests` after changing it.
 - Keys are Linux evdev codes on the wire, never Windows scan codes or
   virtual keys.
 - The agent changes nothing persistent on the Frame: no services, no Steam or
