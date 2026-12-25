@@ -29,6 +29,7 @@
 //   take               takes the dashboard's pointer (a press bound only to
 //                      switchlaserhand, so it never clicks)
 //   scroll <notches>   positive up; the joystick is deflected per notch
+//   nudge              connects HelperHand for a moment (see there)
 // Keys pass through to the keyboard and are never logged; a failure leaves
 // SteamVR running without this controller or these devices.
 #include <openvr_driver.h>
@@ -37,6 +38,7 @@
 #include "uinput_sink.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <poll.h>
@@ -291,6 +293,74 @@ class LaserController : public vr::ITrackedDeviceServerDriver {
     double press_yaw_{}, press_pitch_{}; // the head at the trigger's press
 };
 
+// A right hand that is there for a moment only. When the dashboard closes in
+// the middle of a drag with the laser (Steam closes it by itself when a game's
+// window opens), SteamVR forgets the pointer and gives it to the laser no more:
+// not for "take", a press or a reconnect. A hand controller that connects frees
+// it, and the laser has it a moment later; the helper itself has no buttons,
+// as asking for the pointer would take it from the laser again. Added on the first
+// need, so that SteamVR normally never hears of this device.
+class HelperHand : public vr::ITrackedDeviceServerDriver {
+  public:
+    vr::EVRInitError Activate(uint32_t id) override {
+        id_ = id;
+        auto* properties = vr::VRProperties();
+        const auto container = properties->TrackedDeviceToPropertyContainer(id);
+        properties->SetStringProperty(container, vr::Prop_ModelNumber_String, "FrameBridge helper");
+        properties->SetStringProperty(container, vr::Prop_ManufacturerName_String, "FrameBridge");
+        properties->SetStringProperty(container, vr::Prop_TrackingSystemName_String, "framebridge");
+        properties->SetStringProperty(container, vr::Prop_SerialNumber_String, serial);
+        properties->SetStringProperty(container, vr::Prop_ControllerType_String, "framebridge_hand");
+        properties->SetStringProperty(container, vr::Prop_InputProfilePath_String,
+                                      "{framebridge}/input/framebridge_hand_profile.json");
+        properties->SetStringProperty(container, vr::Prop_RenderModelName_String,
+                                      "{framebridge}/rendermodels/framebridge_laser_invisible");
+        properties->SetInt32Property(container, vr::Prop_ControllerRoleHint_Int32,
+                                     vr::TrackedControllerRole_RightHand);
+        properties->SetInt32Property(container, vr::Prop_DeviceClass_Int32, vr::TrackedDeviceClass_Controller);
+        return vr::VRInitError_None;
+    }
+    void Deactivate() override { id_ = vr::k_unTrackedDeviceIndexInvalid; }
+    void EnterStandby() override {}
+    void* GetComponent(const char*) override { return nullptr; }
+    void DebugRequest(const char*, char* response, uint32_t size) override {
+        if (size > 0) {
+            response[0] = 0;
+        }
+    }
+    vr::DriverPose_t GetPose() override { return pose_; }
+
+    void nudge() {
+        if (!added_) {
+            added_ = vr::VRServerDriverHost()->TrackedDeviceAdded(serial, vr::TrackedDeviceClass_Controller, this);
+        }
+        since_ = Clock::now();
+        connected_ = added_;
+        log(added_ ? "helper hand connects" : "helper hand not added");
+    }
+
+    // `pose` is the laser's: the helper points where the laser does.
+    void run_frame(vr::DriverPose_t pose) {
+        if (!connected_ || id_ == vr::k_unTrackedDeviceIndexInvalid) {
+            return;
+        }
+        connected_ = Clock::now() - since_ < std::chrono::seconds(2);
+        pose.deviceIsConnected = connected_;
+        pose.poseIsValid = pose.poseIsValid && connected_;
+        pose.result = pose.poseIsValid ? vr::TrackingResult_Running_OK : vr::TrackingResult_Running_OutOfRange;
+        pose_ = pose;
+        vr::VRServerDriverHost()->TrackedDevicePoseUpdated(id_, pose_, sizeof pose_);
+    }
+
+  private:
+    using Clock = std::chrono::steady_clock;
+    static constexpr const char* serial = "framebridge-hand";
+    uint32_t id_ = vr::k_unTrackedDeviceIndexInvalid;
+    vr::DriverPose_t pose_{};
+    Clock::time_point since_{};
+    bool added_{}, connected_{};
+};
+
 // Keys and the system pointer for whichever agent is connected. The devices
 // are made once, when SteamVR loads this driver: vrcompositor opens input
 // devices only when it starts (after the drivers), so devices made later by
@@ -404,9 +474,14 @@ class Provider : public vr::IServerTrackedDeviceProvider {
             lines.swap(laser_lines_);
         }
         for (const auto& line : lines) {
-            controller_.command(line);
+            if (line == "nudge") {
+                helper_.nudge();
+            } else {
+                controller_.command(line);
+            }
         }
         controller_.run_frame();
+        helper_.run_frame(controller_.GetPose());
         vr::VREvent_t event{};
         while (vr::VRServerDriverHost()->PollNextEvent(&event, sizeof event)) {
         }
@@ -531,6 +606,7 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     }
 
     LaserController controller_;
+    HelperHand helper_;
     std::unique_ptr<InputDevices> devices_;
     std::string path_;
     int listener_ = -1;

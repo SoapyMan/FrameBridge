@@ -48,6 +48,9 @@ class VrKeyboard {
     // (false too while the shown dashboard has none): empty when unknown (no
     // SteamVR, no such device, the dashboard hidden).
     std::optional<bool> is_dashboard_pointer(const char* serial);
+    // Whether the dashboard is open with no pointer and no controller to
+    // give it one.
+    bool is_pointer_lost() const;
     // Dashboard, pointer and each controller's hand, for --watch-vr-keyboard.
     std::string describe_pointer();
     // A picture to show in front of the wearer, below their gaze, while the

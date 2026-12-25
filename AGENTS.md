@@ -28,7 +28,9 @@ commit, with the same structure, links and language switcher, and name interface
   (the user's `openvrpaths.vrpath`, through `vrpathreg`) and never patches SteamVR. Its
   controller is a treadmill (set in Activate, never a hand), so the real
   controllers keep both hands; it takes the dashboard pointer only through
-  its `a` button, bound to switchlaserhand alone.
+  its `a` button, bound to switchlaserhand alone. The helper hand is the one
+  exception: no buttons are ever pressed on it, and it is connected for two
+  seconds only while no controller is on and SteamVR has lost the pointer.
 - Full Keyboard for Steam Frame is watched only through public OpenVR (its
   overlay `org.framekeyboard.panel`); FrameBridge doesn't depend on it.
 - Packages: `packaging/frame` makes the AppImage (AppRun installs into the user's home only),

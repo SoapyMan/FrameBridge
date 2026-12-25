@@ -58,7 +58,8 @@ bool LaserMouse::available() {
     return true;
 }
 
-LaserMouse::LaserMouse(PointerCheck is_pointer) : is_pointer_(std::move(is_pointer)) {
+LaserMouse::LaserMouse(PointerCheck is_pointer, std::function<bool()> is_lost)
+    : is_pointer_(std::move(is_pointer)), is_lost_(std::move(is_lost)) {
     fd_ = connect_to(socket_path());
     if (fd_ < 0) {
         throw std::runtime_error("no laser driver at " + socket_path() + ": " + std::strerror(errno));
@@ -122,7 +123,8 @@ void LaserMouse::move(int dx, int dy) {
 // another one asks for it. The laser asks with "take", a button bound only
 // to switchlaserhand, so it never clicks: at most once a second while shown
 // and not the pointer, and before a left-button press. With no answer from
-// SteamVR it never asks.
+// SteamVR it never asks. A dashboard that closed during a drag leaves
+// SteamVR deaf to that: then the driver connects a helper hand for a moment.
 void LaserMouse::take_pointer() {
     if (!is_pointer_ || !shown_ || !held_.empty()) {
         return;
@@ -143,6 +145,13 @@ void LaserMouse::take_pointer() {
         std::cerr << "framebridge-agent: laser takes the pointer\n";
         next_tap_ = now + 1; // SteamVR answers the next check before it has switched
         command("take");
+        if (refused_++ > 0 && now >= next_nudge_ && is_lost_ && is_lost_()) {
+            std::cerr << "framebridge-agent: the pointer is lost, a helper frees it\n";
+            next_nudge_ = now + 5;
+            command("nudge");
+        }
+    } else if (pointer != false) {
+        refused_ = 0; // ours, or the dashboard is closed
     }
 }
 

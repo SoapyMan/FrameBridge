@@ -209,10 +209,12 @@ int main(int argc, char** argv) {
         auto* vr = watch.get();
         auto make_laser = [vr] {
             framebridge::LaserMouse::PointerCheck check;
+            std::function<bool()> lost;
             if (vr) {
                 check = [vr] { return vr->is_dashboard_pointer(framebridge::LaserMouse::serial); };
+                lost = [vr] { return vr->is_pointer_lost(); };
             }
-            return std::make_unique<framebridge::LaserMouse>(std::move(check));
+            return std::make_unique<framebridge::LaserMouse>(std::move(check), std::move(lost));
         };
         framebridge::Session::MouseFactory pointer;
         if (mouse == "auto") {

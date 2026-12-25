@@ -1,0 +1,16 @@
+{
+	"jsonid": "input_profile",
+	"controller_type": "framebridge_hand",
+	"device_class": "TrackedDeviceClass_Controller",
+	"resource_root": "framebridge",
+	"driver_name": "framebridge",
+	"input_bindingui_mode": "controller_handed",
+	"should_show_binding_errors": true,
+	"input_source": {
+		"/input/trigger": { "type": "trigger", "value": true, "click": true },
+		"/pose/raw": { "type": "pose" }
+	},
+	"default_bindings": [
+		{ "app_key": "openvr.component.vrcompositor", "binding_url": "framebridge_hand_vrcompositor.json" }
+	]
+}

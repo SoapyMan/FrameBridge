@@ -27,8 +27,9 @@ constexpr double retry_seconds = 5;
 // only after this long, so that swap doesn't release the PC's keyboard.
 constexpr double close_delay_seconds = 0.3;
 constexpr const char* panel_key = "org.framekeyboard.panel";
-// The serial our driver gives the mouse's laser, a controller to SteamVR.
-constexpr const char* laser_serial = "framebridge-laser";
+// How the serials of our driver's controllers start: the mouse's laser and
+// the helper that frees the dashboard's pointer.
+constexpr const char* own_serials = "framebridge-";
 // Where the banner hangs, relative to the headset: centred, a little below
 // the gaze and far enough to read without refocusing.
 constexpr float banner_metres_wide = 0.32f;
@@ -338,6 +339,14 @@ std::optional<bool> VrKeyboard::is_dashboard_pointer(const char* serial) {
     return std::nullopt;
 }
 
+bool VrKeyboard::is_pointer_lost() const {
+    if (!connected_ || !overlay_ || controllers_on()) {
+        return false;
+    }
+    auto* overlay = static_cast<vr::IVROverlay*>(overlay_);
+    return overlay->IsDashboardVisible() && overlay->GetPrimaryDashboardDevice() == vr::k_unTrackedDeviceIndexInvalid;
+}
+
 std::string VrKeyboard::describe_pointer() {
     if (!connected_ || !overlay_) {
         return "no SteamVR";
@@ -367,7 +376,7 @@ bool VrKeyboard::controllers_on() const {
         }
         char serial[64]{};
         system->GetStringTrackedDeviceProperty(index, vr::Prop_SerialNumber_String, serial, sizeof serial, nullptr);
-        if (std::string(serial) != laser_serial) {
+        if (std::string(serial).rfind(own_serials, 0) != 0) {
             return true;
         }
     }

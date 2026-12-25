@@ -21,7 +21,8 @@ class LaserMouse : public MouseSink {
     // Whether the laser is now the dashboard's pointer; empty when unknown.
     using PointerCheck = std::function<std::optional<bool>()>;
     // Throws when the driver is not listening (not installed, SteamVR off).
-    explicit LaserMouse(PointerCheck is_pointer = {});
+    // `is_lost`: the dashboard is open, but no device has its pointer.
+    explicit LaserMouse(PointerCheck is_pointer = {}, std::function<bool()> is_lost = {});
     ~LaserMouse() override;
     LaserMouse(const LaserMouse&) = delete;
     LaserMouse& operator=(const LaserMouse&) = delete;
@@ -42,8 +43,10 @@ class LaserMouse : public MouseSink {
     void show();
     void take_pointer();
     PointerCheck is_pointer_;
+    std::function<bool()> is_lost_;
     int wheel_rest_{};
-    double next_check_{}, next_tap_{};
+    double next_check_{}, next_tap_{}, next_nudge_{};
+    int refused_{}; // takes in a row that SteamVR didn't answer
     int last_seen_{-2}; // last pointer check, for the log
     int fd_{-1};
     bool shown_{};
