@@ -146,5 +146,22 @@
   "banner.screenshot.both": "On the PC's clipboard and in a file",
   "banner.screenshot.clipboard": "On the PC's clipboard",
   "banner.screenshot.file": "Saved to a file on the PC",
-  "banner.screenshot.failed": "No picture taken"
+  "banner.screenshot.failed": "No picture taken",
+  "settings.group.battery": "Frame battery",
+  "settings.battery.notify": "Notify about the battery",
+  "settings.battery.low": "First warning at",
+  "settings.battery.awake": "Remind me when the headset is off for {0} minutes but awake",
+  "status.battery.charging": "{0}%, charging",
+  "status.battery.full": "{0}%, charged",
+  "status.battery.last": "{0}% at {1}",
+  "battery.low": "Frame battery: {0}%",
+  "battery.low.detail": "Time to think about charging it.",
+  "battery.very_low": "Frame battery: only {0}%",
+  "battery.very_low.detail": "Connect the charger, or it will switch off soon.",
+  "battery.full": "The Frame is charged",
+  "battery.full.detail": "You can disconnect the cable.",
+  "battery.weak_charger": "The Frame is losing charge on the cable: {0}%",
+  "battery.weak_charger.detail": "This port or charger gives less power than the Frame uses.",
+  "battery.left_awake": "The Frame is off your head but awake: {0}%",
+  "battery.left_awake.detail": "Press its power button to put it to sleep, or connect the charger."
 }

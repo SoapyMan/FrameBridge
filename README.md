@@ -51,7 +51,7 @@ What ends up on the Frame: `~/.local/bin/framebridge-agent`, and the SteamVR dri
 
 ## Usage
 
-FrameBridge lives in the tray. Its icon is grey without a connection, blue when connected and orange while the keyboard types on the Frame. The tray menu turns capture and "Mouse in VR" on and off; everything else is in "Settings…".
+FrameBridge lives in the tray. Its icon, a headset, is grey without a connection, blue when connected and orange while the keyboard types on the Frame; the number on it is the Frame's battery in percent. The tray menu turns capture and "Mouse in VR" on and off; everything else is in "Settings…".
 
 | Keys | What they do |
 |---|---|
@@ -112,6 +112,19 @@ While capturing, Print Screen takes a picture of what you see in the headset: on
 
 "With the room from the cameras" (on by default) keeps the room you see behind the windows; off, it is black in the picture, and for a moment in the headset too. Shift+Print Screen takes the other kind. A running VR game is always in the picture as it is.
 
+### Battery
+
+The number on the tray icon is the Frame's charge in percent: white, yellow from the first warning on, red when nearly empty, green while charging. It is also in the icon's tooltip and at the top of the menu. Without a connection the icon has no number, and the tooltip and the menu keep the last known charge and its time.
+
+"Notify about the battery" (on by default) shows a Windows notification:
+- at "First warning at", a slider from 10% to 50% (20% by default), and once more at 10% (at 5% if the slider is at 10%);
+- when the Frame is charged;
+- when it loses charge although it is plugged in.
+
+While capturing, the warnings show in the headset too.
+
+"Remind me when the headset is off for 10 minutes but awake" (on by default) tells you once that a headset you took off is still running on its battery. It goes to sleep with its power button.
+
 ### Clipboard
 
 The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → PC only" or "Don't sync".
@@ -146,6 +159,8 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
 | `CaptureIndicator` | `Overlay` | `Overlay` (banner), `Notification`, `Off` (tray icon only) |
 | `IndicatorPosition` | `TopCenter` | `TopCenter`, `BottomCenter`, `TopRight`, `BottomRight` |
 | `VrBanner` | `true` | the banner in the headset too |
+| `BatteryNotify`, `BatteryLowPercent` | `true`, `20` | notifications about the Frame's battery, and the first warning's percentage |
+| `AwakeReminder`, `AwakeReminderMinutes` | `true`, `10` | the reminder that the headset is off but awake, and after how long |
 | `UiLanguage` | empty | interface language: `en`, `ru` or another from `languages`; empty: as Windows |
 
 **Interface language.** FrameBridge comes in English and Russian and follows Windows unless "Interface language" says otherwise. The strings are in `pc/FrameBridge/Languages/<tag>.json`, flat JSON of key → text. To add a language without rebuilding, put such a file (for example `de.json`) into `%APPDATA%\FrameBridge\languages` and restart FrameBridge; missing keys show in English, and a file named after a built-in language adds to and overrides its strings.
@@ -171,7 +186,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
 ```
   protocol/     the protocol in dependency-free C11: can be embedded in any keyboard
   agent/        framebridge-agent for the Frame: keys and pointer, X11 clipboard, X layout (setxkbmap),
-                keyboards and headset through OpenVR, session over stdio
+                keyboards and headset through OpenVR, battery, session over stdio
   driver/       SteamVR driver for the Frame: the virtual keyboard and mouse, and the mouse laser
   pc/           FrameBridge for Windows: tray, keyboard and mouse capture, clipboard, ssh, setup window
   packaging/    the Frame's AppImage and the PC's installer (build.ps1 in frame/ and windows/), icons

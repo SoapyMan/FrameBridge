@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Drawing.Drawing2D;
 using Microsoft.Win32;
 
 namespace FrameBridge;
@@ -17,9 +16,10 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
     readonly ClipboardSync clipboard_;
     readonly NotifyIcon tray_;
     readonly SynchronizationContext ui_;
-    readonly Icon offline_ = MakeIcon(Color.FromArgb(128, 128, 128));
-    readonly Icon online_ = MakeIcon(Color.FromArgb(40, 120, 220));
-    readonly Icon capturing_ = MakeIcon(Color.FromArgb(240, 130, 20));
+    readonly BatteryWatch battery_ = new();
+    // Looks whether the headset was left awake; the alerts about the charge
+    // come with the agent's reports instead.
+    readonly System.Windows.Forms.Timer batteryTimer_ = new() { Interval = 15000 };
     ToolStripMenuItem statusItem_ = new() { Enabled = false };
     ToolStripMenuItem captureItem_ = new();
     PanelState panel_ = PanelState.None;
@@ -63,6 +63,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         capture_.LanguageSwitched += NextLayout;
         link_.PanelReceived += panel => ui_.Post(_ => OnPanel(panel), null);
         link_.HeadsetReceived += (worn, controllers) => ui_.Post(_ => OnHeadset(worn, controllers), null);
+        link_.BatteryReceived += battery => ui_.Post(_ => OnBattery(battery), null);
         link_.AddressFound += address => ui_.Post(_ =>
         {
             settings_.Host = address; // kept for when the Frame isn't heard
@@ -78,8 +79,18 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
 
         control_ = new ControlWindow(ExitThread);
         indicator_.Position = settings_.IndicatorPosition;
-        tray_ = new NotifyIcon { Icon = offline_, Visible = true, ContextMenuStrip = BuildMenu() };
+        tray_ = new NotifyIcon { Icon = TrayIcon.Get(TrayIcon.Offline, null), Visible = true, ContextMenuStrip = BuildMenu() };
         vrHide_.Tick += (_, _) => HideVrBanner();
+        battery_.LowPercent = settings_.BatteryLowPercent;
+        battery_.AwakeLimit = TimeSpan.FromMinutes(Math.Max(1, settings_.AwakeReminderMinutes));
+        batteryTimer_.Tick += (_, _) =>
+        {
+            if (settings_.AwakeReminder && battery_.LeftAwake(DateTime.UtcNow))
+            {
+                NotifyBattery(BatteryAlert.LeftAwake);
+            }
+        };
+        batteryTimer_.Start();
         tray_.MouseClick += (_, e) =>
         {
             // Either button opens the menu. NotifyIcon shows it only for the
@@ -284,6 +295,27 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         SendVrBanner(capture_.Capturing);
     }
 
+    public void SetBatteryNotify(bool on)
+    {
+        settings_.BatteryNotify = on;
+        settings_.Save();
+        UpdateUi();
+    }
+
+    public void SetBatteryLowPercent(int percent)
+    {
+        settings_.BatteryLowPercent = percent;
+        settings_.Save();
+        battery_.LowPercent = percent; // from the next report on, not at once
+        UpdateUi();
+    }
+
+    public void SetAwakeReminder(bool on)
+    {
+        settings_.AwakeReminder = on;
+        settings_.Save();
+    }
+
     public void SetAutostart(bool on)
     {
         Autostart.Set(on);
@@ -393,6 +425,59 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         UpdateUi();
     }
 
+    void OnBattery(Battery battery)
+    {
+        foreach (var alert in battery_.OnBattery(battery, DateTime.UtcNow))
+        {
+            if (settings_.BatteryNotify)
+            {
+                NotifyBattery(alert);
+            }
+        }
+        UpdateUi();
+    }
+
+    void NotifyBattery(BatteryAlert alert)
+    {
+        var (key, warning) = alert switch
+        {
+            BatteryAlert.Low => ("battery.low", true),
+            BatteryAlert.VeryLow => ("battery.very_low", true),
+            BatteryAlert.Full => ("battery.full", false),
+            BatteryAlert.WeakCharger => ("battery.weak_charger", true),
+            _ => ("battery.left_awake", true),
+        };
+        var title = Ui.T(key, battery_.Last?.Percent ?? 0);
+        var detail = Ui.T(key + ".detail");
+        Log.Write("battery: " + alert + " at " + battery_.Last?.Percent + "%");
+        tray_.ShowBalloonTip(10000, title, detail, warning ? ToolTipIcon.Warning : ToolTipIcon.Info);
+        // Windows' notifications aren't seen in the headset.
+        if (warning && settings_.VrBanner && capture_.Capturing)
+        {
+            using var picture = CaptureIndicator.RenderForVr(title, detail, false);
+            ShowVrBanner(picture);
+        }
+    }
+
+    // "64%, charging"; without a connection, what was last heard and when.
+    string BatteryText()
+    {
+        if (battery_.Last is not { } battery)
+        {
+            return "";
+        }
+        if (link_.State != LinkState.Connected)
+        {
+            return Ui.T("status.battery.last", battery.Percent, battery_.LastAt.ToLocalTime().ToString("t"));
+        }
+        return battery.State switch
+        {
+            BatteryState.Charging => Ui.T("status.battery.charging", battery.Percent),
+            BatteryState.Full => Ui.T("status.battery.full", battery.Percent),
+            _ => battery.Percent + "%",
+        };
+    }
+
     bool headsetOff_; // the Frame says its headset is off
     bool? lastWorn_;  // what it last said, kept while the link is down
     DateTime lostAt_ = DateTime.MaxValue; // when the link went down, if it is
@@ -405,6 +490,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         // off, never seen or long out of reach (asleep) has just gone on.
         var wentOn = worn && (lastWorn_ != true || DateTime.UtcNow - lostAt_ > TimeSpan.FromMinutes(1));
         lastWorn_ = worn;
+        battery_.OnHeadset(worn, DateTime.UtcNow);
         lostAt_ = DateTime.MaxValue;
         headsetOff_ = !worn;
         Log.Write((worn ? "headset on" : "headset off") + (controllers ? ", controllers on" : ", controllers off"));
@@ -654,6 +740,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
             autoCaptured_ = false;
             panel_ = PanelState.None;
             headsetOff_ = false;
+            battery_.OnLinkLost(DateTime.UtcNow);
             if (lostAt_ == DateTime.MaxValue)
             {
                 lostAt_ = DateTime.UtcNow;
@@ -667,7 +754,9 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
     {
         var connected = link_.State == LinkState.Connected;
         var hotkey = settings_.CaptureHotkey;
-        tray_.Icon = capture_.Capturing ? capturing_ : connected ? online_ : offline_;
+        tray_.Icon = TrayIcon.Get(
+            capture_.Capturing ? TrayIcon.Capturing : connected ? TrayIcon.Online : TrayIcon.Offline,
+            connected ? battery_.Last : null, battery_.LowPercent, battery_.VeryLowPercent);
         var state = link_.State switch
         {
             LinkState.Connected => Ui.T("status.connected"),
@@ -675,6 +764,11 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
             _ when string.IsNullOrWhiteSpace(settings_.Host) => Ui.T("status.no_address"),
             _ => Ui.T("status.searching"),
         };
+        var battery = BatteryText();
+        if (battery.Length > 0)
+        {
+            state += ", " + battery;
+        }
         if (connected && headsetOff_)
         {
             state += ", " + Ui.T("status.headset_off");
@@ -697,35 +791,9 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         mouseVrItem_.ShortcutKeyDisplayString = settings_.MouseVrHotkey;
         mouseVrItem_.Checked = settings_.MouseInVr;
         settingsWindow_?.ShowValues();
-        var tip = capture_.Capturing ? Ui.T("tip.capturing") : "FrameBridge: " + state;
+        var tip = capture_.Capturing ? Ui.T("tip.capturing") + (battery.Length > 0 ? ", " + battery : "")
+                                      : "FrameBridge: " + state;
         tray_.Text = tip.Length > 63 ? tip[..63] : tip;
-    }
-
-    static Icon MakeIcon(Color color)
-    {
-        using var bitmap = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bitmap))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using var body = new SolidBrush(color);
-            using var path = new GraphicsPath();
-            path.AddArc(1, 7, 8, 8, 180, 90);
-            path.AddArc(23, 7, 8, 8, 270, 90);
-            path.AddArc(23, 19, 8, 8, 0, 90);
-            path.AddArc(1, 19, 8, 8, 90, 90);
-            path.CloseFigure();
-            g.FillPath(body, path);
-            using var key = new SolidBrush(Color.White);
-            for (var row = 0; row < 2; ++row)
-            {
-                for (var column = 0; column < 5; ++column)
-                {
-                    g.FillRectangle(key, 4 + column * 5, 10 + row * 5, 3, 3);
-                }
-            }
-            g.FillRectangle(key, 8, 21, 16, 3);
-        }
-        return Icon.FromHandle(bitmap.GetHicon());
     }
 
     protected override void ExitThreadCore()
@@ -746,6 +814,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         link_.Dispose();
         settingsWindow_?.Dispose();
         vrHide_.Dispose();
+        batteryTimer_.Dispose();
         tray_.Dispose();
         base.ExitThreadCore();
     }

@@ -33,6 +33,37 @@ static class Program
             banner.Save(Path.ChangeExtension(args[1], ".vr.png"), System.Drawing.Imaging.ImageFormat.Png);
             return;
         }
+        if (args.Length == 2 && args[0] == "--icon-preview")
+        {
+            // The tray icon's looks into a PNG, on a dark and a light taskbar:
+            // each tray size as it is, and enlarged.
+            Battery?[] levels =
+            {
+                null, new(100, BatteryState.Discharging, false), new(64, BatteryState.Discharging, false),
+                new(20, BatteryState.Discharging, false), new(8, BatteryState.Discharging, false),
+                new(37, BatteryState.Charging, true), new(100, BatteryState.Full, true),
+            };
+            Color[] shells = { TrayIcon.Offline, TrayIcon.Online, TrayIcon.Capturing };
+            int[] sizes = { 16, 20, 24, 32 };
+            using var sheet = new Bitmap(levels.Length * 110, sizes.Length * shells.Length * 70);
+            using var g = Graphics.FromImage(sheet);
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            for (var row = 0; row < sizes.Length * shells.Length; ++row)
+            {
+                using var taskbar = new SolidBrush(row % 3 == 2 ? Color.FromArgb(235, 235, 238) : Color.FromArgb(30, 30, 34));
+                g.FillRectangle(taskbar, 0, row * 70, sheet.Width, 70);
+                for (var column = 0; column < levels.Length; ++column)
+                {
+                    var size = sizes[row / 3];
+                    using var icon = TrayIcon.Preview(shells[row % 3], levels[column], size);
+                    g.DrawImage(icon, column * 110 + 4, row * 70 + 3, 64, 64);
+                    g.DrawImage(icon, column * 110 + 73, row * 70 + 20, size, size);
+                }
+            }
+            sheet.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
+            return;
+        }
         if (args.Length == 1 && args[0] == "--remove-from-frame")
         {
             Environment.Exit(FrameRemoval.Run());

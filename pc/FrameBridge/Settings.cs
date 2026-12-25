@@ -69,6 +69,13 @@ sealed class Settings
     // screen, a Windows notification, or nothing but the orange tray icon.
     public IndicatorMode CaptureIndicator { get; set; } = IndicatorMode.Overlay;
     public IndicatorPosition IndicatorPosition { get; set; } = IndicatorPosition.TopCenter;
+    // Windows notifications about the Frame's battery: at this percentage and
+    // once more when nearly empty, when charged, and when a charger is too weak.
+    public bool BatteryNotify { get; set; } = true;
+    public int BatteryLowPercent { get; set; } = 20;
+    // Says once that the headset, off for this long, is awake and on battery.
+    public bool AwakeReminder { get; set; } = true;
+    public int AwakeReminderMinutes { get; set; } = 10;
     // The capture banner in the headset too, below the wearer's gaze.
     public bool VrBanner { get; set; } = true;
 

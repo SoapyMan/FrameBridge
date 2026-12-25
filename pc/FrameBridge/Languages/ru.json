@@ -146,5 +146,22 @@
   "banner.screenshot.both": "В буфере обмена ПК и в файле",
   "banner.screenshot.clipboard": "В буфере обмена ПК",
   "banner.screenshot.file": "Сохранён в файл на ПК",
-  "banner.screenshot.failed": "Снимок не получился"
+  "banner.screenshot.failed": "Снимок не получился",
+  "settings.group.battery": "Батарея Frame",
+  "settings.battery.notify": "Уведомлять о заряде",
+  "settings.battery.low": "Первое предупреждение при",
+  "settings.battery.awake": "Напоминать, если шлем снят {0} минут, но не спит",
+  "status.battery.charging": "{0}%, заряжается",
+  "status.battery.full": "{0}%, заряжен",
+  "status.battery.last": "{0}% в {1}",
+  "battery.low": "Заряд Frame: {0}%",
+  "battery.low.detail": "Пора подумать о зарядке.",
+  "battery.very_low": "Заряд Frame: всего {0}%",
+  "battery.very_low.detail": "Подключите зарядку, иначе он скоро выключится.",
+  "battery.full": "Frame заряжен",
+  "battery.full.detail": "Кабель можно отключить.",
+  "battery.weak_charger": "Frame теряет заряд на кабеле: {0}%",
+  "battery.weak_charger.detail": "Этот порт или зарядка даёт меньше, чем Frame расходует.",
+  "battery.left_awake": "Шлем снят, но Frame не спит: {0}%",
+  "battery.left_awake.detail": "Усыпите его кнопкой питания или подключите зарядку."
 }

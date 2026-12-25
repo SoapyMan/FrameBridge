@@ -1,5 +1,6 @@
 #pragma once
 
+#include "battery.hpp"
 #include "clipboard.hpp"
 #include "key_sink.hpp"
 #include "mouse_sink.hpp"
@@ -8,7 +9,7 @@
 
 #include <functional>
 #include <memory>
-
+#include <optional>
 #include <string>
 
 namespace framebridge {
@@ -43,6 +44,7 @@ class Session {
     void release_all();
     bool send_panel(const VrKeyboard::State& state);
     bool send_picture_part();
+    bool send_battery_change();
     int in_, out_;
     KeySink& keys_;
     Clipboard* clipboard_;
@@ -61,6 +63,7 @@ class Session {
     // mouse are not held up by it.
     std::string picture_;
     std::size_t picture_sent_{};
+    std::optional<Battery> battery_; // as the PC knows it
     // The PC's layout on the Frame's X servers (SETTINGS layout=), put
     // back when the session ends.
     XkbLayout layout_;

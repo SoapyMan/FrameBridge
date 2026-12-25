@@ -72,6 +72,9 @@ enum fbr_type {
      * (LE), then the part: the picture SCREENSHOT asked for, in order. A
      * size of 0: there is none. */
     FBR_PICTURE = 22,
+    /* server -> client: u8 percent, u8 state (0 discharging, 1 charging,
+     * 2 full), u8 external power: the Frame's battery, first and on change. */
+    FBR_BATTERY = 23,
     /* server -> client: u8 level (0 info, 1 warning, 2 error), UTF-8 text.
      * Never carries typed text or clipboard contents. */
     FBR_STATUS = 30,

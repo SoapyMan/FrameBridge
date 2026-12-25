@@ -35,6 +35,8 @@ sealed class AgentLink : IDisposable
     // Whether the Frame's headset is on, when that changes, and whether a
     // controller was on then (true from an agent that doesn't say).
     public event Action<bool, bool>? HeadsetReceived;
+    // The Frame's battery, at the start of a connection and as it changes.
+    public event Action<Battery>? BatteryReceived;
     // The PNG a Screenshot frame asked for; null when the Frame has none.
     public event Action<byte[]?>? PictureReceived;
     byte[]? picture_; // being received, part by part
@@ -283,6 +285,9 @@ sealed class AgentLink : IDisposable
             break;
         case Protocol.Headset when payload.Length >= 1:
             HeadsetReceived?.Invoke(payload[0] != 0, payload.Length < 2 || payload[1] != 0);
+            break;
+        case Protocol.Battery when payload.Length >= 3 && payload[1] <= (byte)BatteryState.Full:
+            BatteryReceived?.Invoke(new Battery(Math.Min((int)payload[0], 100), (BatteryState)payload[1], payload[2] != 0));
             break;
         case Protocol.Picture when payload.Length >= 8:
             TakePicture(BinaryPrimitives.ReadUInt32LittleEndian(payload),

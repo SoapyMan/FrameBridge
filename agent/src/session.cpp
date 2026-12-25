@@ -121,6 +121,18 @@ bool Session::send_picture_part() {
     return send(FBR_PICTURE, part.data(), static_cast<std::uint32_t>(part.size()));
 }
 
+// BATTERY, if it changed since the PC last heard. False when the link failed.
+bool Session::send_battery_change() {
+    const auto now = read_battery();
+    if (!now || now == battery_) {
+        return true;
+    }
+    battery_ = now;
+    const char payload[] = {static_cast<char>(now->percent), static_cast<char>(now->state),
+                            static_cast<char>(now->plugged)};
+    return send(FBR_BATTERY, payload, sizeof payload);
+}
+
 bool Session::status(int level, const std::string& text) {
     std::string payload(1, static_cast<char>(level));
     payload += text;
@@ -298,6 +310,11 @@ int Session::run() {
     auto last_sent = Clock::now();
     auto last_maintain = Clock::now();
     constexpr double abandoned_after_seconds = 30;
+    constexpr double battery_every_seconds = 5;
+    auto last_battery = Clock::now();
+    if (!send_battery_change()) {
+        return 1;
+    }
     bool quiet = false; // keys were released for silence; nothing more to do until data arrives
     std::string described = clipboard_ ? clipboard_->describe() : "";
     const auto started = Clock::now();
@@ -384,6 +401,13 @@ int Session::run() {
                     return 1;
                 }
                 last_sent = Clock::now();
+            }
+        }
+        if (seconds_since(last_battery) > battery_every_seconds) {
+            last_battery = Clock::now();
+            if (!send_battery_change()) {
+                release_all();
+                return 1;
             }
         }
         if (mouse_captured_ && !quiet && seconds_since(started) < centre_until_) {

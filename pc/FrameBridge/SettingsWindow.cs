@@ -27,6 +27,9 @@ interface ISettingsActions
     void SetIndicatorMode(IndicatorMode mode);
     void SetIndicatorPosition(IndicatorPosition position);
     void SetVrBanner(bool on);
+    void SetBatteryNotify(bool on);
+    void SetBatteryLowPercent(int percent);
+    void SetAwakeReminder(bool on);
     void SetUiLanguage(string tag);
     void SetAutostart(bool on);
     void OpenSetup();
@@ -45,7 +48,7 @@ sealed class SettingsWindow : Form
         Dock = DockStyle.Fill,
         AutoSize = true,
         AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        ColumnCount = 1,
+        ColumnCount = 2,
         Padding = new Padding(12),
     };
     bool loading_; // values are being shown, not chosen
@@ -66,6 +69,10 @@ sealed class SettingsWindow : Form
     ComboBox indicator_ = Choice();
     ComboBox position_ = Choice();
     CheckBox vrBanner_ = new();
+    CheckBox batteryNotify_ = new();
+    TrackBar batteryLow_ = new();
+    Label batteryLowText_ = new();
+    CheckBox awakeReminder_ = new();
     ComboBox uiLanguage_ = Choice();
     CheckBox autostart_ = new();
 
@@ -88,6 +95,8 @@ sealed class SettingsWindow : Form
         (ScreenshotMode.Both, "settings.screenshot.both"),
         (ScreenshotMode.Off, "settings.screenshot.off"),
     };
+    // The slider's steps, in percent: 10 to 50.
+    const int BatteryStep = 5;
     static readonly string[] LanguageHotkeys = { "alt+shift", "ctrl+shift", "win+space", "ctrl+space", "none" };
     static readonly (ClipboardMode Mode, string Key)[] ClipboardModes =
     {
@@ -151,12 +160,23 @@ sealed class SettingsWindow : Form
         indicator_ = Choice();
         position_ = Choice();
         vrBanner_ = new CheckBox { AutoSize = true, Text = Ui.T("settings.vr_banner") };
+        batteryNotify_ = new CheckBox { AutoSize = true, Text = Ui.T("settings.battery.notify") };
+        batteryLow_ = new TrackBar { Minimum = 10 / BatteryStep, Maximum = 50 / BatteryStep, LargeChange = 1, AutoSize = false, Width = 200, Height = 32 };
+        batteryLowText_ = new Label { AutoSize = true, Margin = new Padding(3, 7, 3, 3) };
+        awakeReminder_ = new CheckBox { AutoSize = true };
         uiLanguage_ = Choice();
         autostart_ = new CheckBox { AutoSize = true, Text = Ui.T("menu.autostart") };
 
+        // Two columns: in one the window is taller than a laptop's screen.
+        var left = Column();
+        var right = Column();
+        right.Margin = new Padding(12, 0, 0, 0);
+        body_.Controls.Add(left, 0, 0);
+        body_.Controls.Add(right, 1, 0);
+
         var setup = new Button { AutoSize = true, Text = Ui.T("menu.setup") };
         setup.Click += (_, _) => actions_.OpenSetup();
-        body_.Controls.Add(Group("settings.group.frame", Row(frame_, setup)));
+        left.Controls.Add(Group("settings.group.frame", Row(frame_, setup)));
 
         foreach (var (_, key) in AutoModes)
         {
@@ -174,7 +194,7 @@ sealed class SettingsWindow : Form
         {
             languageHotkey_.Items.Add(value == "none" ? Ui.T("menu.layout.none") : Ui.T("menu.layout.hotkey", HotkeyName(value)));
         }
-        body_.Controls.Add(Group("settings.group.keyboard",
+        left.Controls.Add(Group("settings.group.keyboard",
             Labeled("settings.capture_hotkey", captureHotkey_),
             Labeled("menu.auto", auto_),
             Labeled("settings.headset", headset_),
@@ -182,11 +202,11 @@ sealed class SettingsWindow : Form
             Labeled("settings.language_hotkey", languageHotkey_),
             media_));
 
-        body_.Controls.Add(Group("settings.group.screenshot",
+        left.Controls.Add(Group("settings.group.screenshot",
             Labeled("settings.screenshot", screenshot_),
             screenshotCamera_));
 
-        body_.Controls.Add(Group("settings.group.mouse",
+        left.Controls.Add(Group("settings.group.mouse",
             mouse_,
             Row(mouseVr_, mouseVrHotkey_),
             Labeled("settings.sensitivity", sensitivity_)));
@@ -197,7 +217,7 @@ sealed class SettingsWindow : Form
         }
         var send = new Button { AutoSize = true, Text = Ui.T("menu.clipboard.send_now") };
         send.Click += (_, _) => actions_.SendClipboardNow();
-        body_.Controls.Add(Group("menu.clipboard", Row(clipboard_, send)));
+        right.Controls.Add(Group("menu.clipboard", Row(clipboard_, send)));
 
         foreach (var (_, key) in IndicatorModes)
         {
@@ -207,7 +227,12 @@ sealed class SettingsWindow : Form
         {
             position_.Items.Add(Ui.T(key));
         }
-        body_.Controls.Add(Group("menu.indicator", Row(indicator_, position_), vrBanner_));
+        right.Controls.Add(Group("menu.indicator", Row(indicator_, position_), vrBanner_));
+
+        right.Controls.Add(Group("settings.group.battery",
+            batteryNotify_,
+            Labeled("settings.battery.low", Row(batteryLow_, batteryLowText_)),
+            awakeReminder_));
 
         var system = Ui.Available.FirstOrDefault(language => language.Tag == Ui.SystemTag).Name ?? "English";
         uiTags_ = new List<string> { "" };
@@ -221,7 +246,7 @@ sealed class SettingsWindow : Form
         file.Click += (_, _) => Open(Settings.FilePath);
         var log = new Button { AutoSize = true, Text = Ui.T("menu.log") };
         log.Click += (_, _) => Open(Log.Path_);
-        body_.Controls.Add(Group("settings.group.general",
+        right.Controls.Add(Group("settings.group.general",
             Labeled("menu.ui_language", uiLanguage_),
             autostart_,
             Row(file, log)));
@@ -229,7 +254,7 @@ sealed class SettingsWindow : Form
         var close = new Button { AutoSize = true, Text = Ui.T("setup.close"), Anchor = AnchorStyles.Right };
         close.Click += (_, _) => Close();
         CancelButton = close;
-        body_.Controls.Add(close);
+        body_.Controls.Add(close, 1, 1);
 
         ShowValues();
         Wire();
@@ -263,6 +288,12 @@ sealed class SettingsWindow : Form
             position_.SelectedIndex = Array.FindIndex(Positions, item => item.Position == settings.IndicatorPosition);
             position_.Enabled = settings.CaptureIndicator == IndicatorMode.Overlay;
             vrBanner_.Checked = settings.VrBanner;
+            batteryNotify_.Checked = settings.BatteryNotify;
+            batteryLow_.Value = Math.Clamp(settings.BatteryLowPercent / BatteryStep, batteryLow_.Minimum, batteryLow_.Maximum);
+            batteryLow_.Enabled = settings.BatteryNotify;
+            batteryLowText_.Text = settings.BatteryLowPercent + "%";
+            awakeReminder_.Text = Ui.T("settings.battery.awake", settings.AwakeReminderMinutes);
+            awakeReminder_.Checked = settings.AwakeReminder;
             uiLanguage_.SelectedIndex = Math.Max(0, uiTags_.IndexOf(settings.UiLanguage));
             autostart_.Checked = Autostart.Enabled;
         }
@@ -294,6 +325,9 @@ sealed class SettingsWindow : Form
             case NumericUpDown box:
                 box.ValueChanged += handler;
                 break;
+            case TrackBar bar:
+                bar.ValueChanged += handler;
+                break;
             }
         }
         captureHotkey_.Changed += () => actions_.SetCaptureHotkey(captureHotkey_.Hotkey);
@@ -318,6 +352,9 @@ sealed class SettingsWindow : Form
         When(indicator_, () => actions_.SetIndicatorMode(IndicatorModes[indicator_.SelectedIndex].Mode));
         When(position_, () => actions_.SetIndicatorPosition(Positions[position_.SelectedIndex].Position));
         When(vrBanner_, () => actions_.SetVrBanner(vrBanner_.Checked));
+        When(batteryNotify_, () => actions_.SetBatteryNotify(batteryNotify_.Checked));
+        When(batteryLow_, () => actions_.SetBatteryLowPercent(batteryLow_.Value * BatteryStep));
+        When(awakeReminder_, () => actions_.SetAwakeReminder(awakeReminder_.Checked));
         When(uiLanguage_, () =>
         {
             var tag = uiTags_[uiLanguage_.SelectedIndex];
@@ -355,6 +392,14 @@ sealed class SettingsWindow : Form
         group.Controls.Add(table);
         return group;
     }
+
+    static TableLayoutPanel Column() => new()
+    {
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        ColumnCount = 1,
+        Margin = Padding.Empty,
+    };
 
     static FlowLayoutPanel Row(params Control[] controls)
     {
@@ -514,6 +559,9 @@ sealed class PreviewSettingsActions : ISettingsActions
     public void SetIndicatorMode(IndicatorMode mode) { }
     public void SetIndicatorPosition(IndicatorPosition position) { }
     public void SetVrBanner(bool on) { }
+    public void SetBatteryNotify(bool on) { }
+    public void SetBatteryLowPercent(int percent) { }
+    public void SetAwakeReminder(bool on) { }
     public void SetUiLanguage(string tag) { }
     public void SetAutostart(bool on) { }
     public void OpenSetup() { }

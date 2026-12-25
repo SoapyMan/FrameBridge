@@ -26,6 +26,7 @@ static class Protocol
     public const byte Panel = 20;
     public const byte Headset = 21;
     public const byte Picture = 22;
+    public const byte Battery = 23;
     public const int MaxPictureBytes = 64 * 1024 * 1024;
     public const byte Status = 30;
 
