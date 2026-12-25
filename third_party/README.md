@@ -22,3 +22,10 @@ https://github.com/AppImage/type2-runtime (commit
 downloads it and checks that hash; the binary is not kept in this
 repository. `appimage-runtime/LICENSE` is its MIT license, shipped inside the
 AppImage too.
+
+## Wayland protocol
+
+`wayland-protocols/ext-data-control-v1.xml` is from wayland-protocols 1.47
+(https://gitlab.freedesktop.org/wayland/wayland-protocols, `staging/ext-data-control`), as SteamOS ships
+it, unchanged. The agent's build makes C code of it with `wayland-scanner`.
+`wayland-protocols/LICENSE` is its license, shipped inside the AppImage too.

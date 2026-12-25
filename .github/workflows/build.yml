@@ -52,7 +52,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends cmake g++ ninja-build pkg-config squashfs-tools \
-            libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev
+            libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev libwayland-dev
       - name: Build the AppImage
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1" # the runner has no FUSE

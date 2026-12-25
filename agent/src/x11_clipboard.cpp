@@ -91,27 +91,40 @@ void X11Clipboard::maintain() {
         for (const auto& display : displays_) {
             known |= display->name == name;
         }
-        if (!known) {
-            connect(name);
+        if (known) {
+            continue;
+        }
+        // Each attempt puts the server's refusal in the log. A display
+        // started anew has a new socket and is asked at once.
+        const auto made = std::filesystem::last_write_time(entry.path(), error);
+        const auto now = std::chrono::steady_clock::now();
+        if (const auto refusal = refused_.find(name);
+            refusal != refused_.end() && refusal->second.socket == made && now < refusal->second.until) {
+            continue;
+        }
+        if (connect(name)) {
+            refused_.erase(name);
+        } else {
+            refused_[name] = {made, now + std::chrono::minutes(1)};
         }
     }
 }
 
-void X11Clipboard::connect(const std::string& name) {
+bool X11Clipboard::connect(const std::string& name) {
     // A display that wants an auth file we lack, such as the Desktop's own
-    // Xwayland, refuses; it is retried at the next maintain().
+    // Xwayland, refuses (WaylandClipboard serves that one).
     int screen_number = 0;
     auto* connection = xcb_connect(name.c_str(), &screen_number);
     if (xcb_connection_has_error(connection)) {
         xcb_disconnect(connection);
-        return;
+        return false;
     }
     auto display = std::make_unique<Display>();
     display->name = name;
     display->connection = connection;
     const auto* xfixes = xcb_get_extension_data(connection, &xcb_xfixes_id);
     if (!xfixes || !xfixes->present) {
-        return; // without change notices there is nothing to watch
+        return false; // without change notices there is nothing to watch
     }
     display->xfixes_event = xfixes->first_event;
     std::free(xcb_xfixes_query_version_reply(connection, xcb_xfixes_query_version(connection, 5, 0),
@@ -140,6 +153,7 @@ void X11Clipboard::connect(const std::string& name) {
     xcb_flush(connection);
     std::cerr << "framebridge-agent: watching the clipboard of X display " << name << '\n';
     displays_.push_back(std::move(display));
+    return true;
 }
 
 std::vector<int> X11Clipboard::fds() const {

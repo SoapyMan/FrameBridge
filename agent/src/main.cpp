@@ -11,7 +11,7 @@
 #include "uinput_sink.hpp"
 #include "version.hpp"
 #include "vr_keyboard.hpp"
-#include "x11_clipboard.hpp"
+#include "frame_clipboard.hpp"
 
 #include <cerrno>
 #include <cstdlib>
@@ -242,7 +242,7 @@ int main(int argc, char** argv) {
         }
         std::unique_ptr<framebridge::Clipboard> board;
         if (clipboard) {
-            board = std::make_unique<framebridge::X11Clipboard>();
+            board = std::make_unique<framebridge::FrameClipboard>();
         }
         framebridge::Session session(STDIN_FILENO, STDOUT_FILENO, *sink, board.get(), std::move(pointer),
                                   watch.get());

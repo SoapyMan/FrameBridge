@@ -130,9 +130,9 @@ The low battery warnings show in the headset too, for 5 seconds, or as soon as y
 ### Clipboard
 
 The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → PC only" or "Don't sync".
-- Text copied on the PC becomes the Frame's clipboard at once, for Steam and for apps. Text copied in an app on the Frame lands on the PC.
-- Copies that password managers mark as private never go to the Frame. While syncing to the PC is off, the Frame's clipboard isn't read at all.
-- Text only, up to 1 MiB. The Frame's desktop mode isn't covered yet.
+- Text copied on the PC becomes the Frame's clipboard at once, for Steam, for apps and on the Desktop. Text copied in an app or on the Desktop lands on the PC.
+- Copies that password managers mark as private never go to the Frame, nor from the Desktop to the PC. While syncing to the PC is off, the Frame's clipboard isn't read at all.
+- Text only, up to 1 MiB.
 
 ## Settings
 
@@ -188,7 +188,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
 
 ```
   protocol/     the protocol in dependency-free C11: can be embedded in any keyboard
-  agent/        framebridge-agent for the Frame: keys and pointer, X11 clipboard, X layout (setxkbmap),
+  agent/        framebridge-agent for the Frame: keys and pointer, X11 and Desktop clipboard, X layout (setxkbmap),
                 keyboards and headset through OpenVR, battery and its warnings, session over stdio
   driver/       SteamVR driver for the Frame: the virtual keyboard and mouse, and the mouse laser
   pc/Core/      the PC side without the system: ssh link, capture rules, settings, setup, languages
@@ -203,7 +203,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
 ```
 FrameBridge.exe (tray) ──ssh -T steamos@frame ~/.local/bin/framebridge-agent──► framebridge-agent
      keys (evdev), mouse,           ⇄  clipboard, status,        ├─ driver socket → keyboard, mouse, laser
-     clipboard, settings                Frame keyboard open,      ├─ CLIPBOARD on X :0 and :1
+     clipboard, settings                Frame keyboard open,      ├─ CLIPBOARD on X :0 and :1, the Desktop's over Wayland
                                         headset on/off            ├─ setxkbmap on X :0 and :1
                                                                   └─ OpenVR: keyboard events,
                                                                      org.framekeyboard.panel, headset
@@ -211,7 +211,7 @@ FrameBridge.exe (tray) ──ssh -T steamos@frame ~/.local/bin/framebridge-agent
 
 - **The driver owns the input devices.** SteamVR's compositor reads keyboards and mice only when it starts, so devices made later would type nowhere. The driver makes "FrameBridge Keyboard" and "FrameBridge Mouse" when SteamVR loads it and keeps them across agent reconnects. The agent sends keys, pointer motion and laser commands over the driver's socket `$XDG_RUNTIME_DIR/framebridge-laser.sock`; without the driver it makes its own uinput devices.
 - **The laser** is a SteamVR controller with the treadmill role, so the real controllers keep both hands. Its own input profile binds trigger, b and x to clicks, the joystick to scrolling, system to the dashboard, and `a` only to taking the dashboard pointer. When the dashboard closes in the middle of a drag, SteamVR loses its pointer and ignores that request; the driver then connects an invisible helper controller for two seconds, which frees the pointer.
-- **Interfaces.** Keys go through `KeySink` (`agent/src/key_sink.hpp`), the mouse through `MouseSink` (`agent/src/mouse_sink.hpp`; the protocol carries relative motion, so the receiver decides what it moves) and the clipboard through `Clipboard` (`agent/src/clipboard.hpp`; X11 now, Wayland can be added). Another keyboard can speak the protocol directly with `protocol/framebridge_protocol.{h,c}`.
+- **Interfaces.** Keys go through `KeySink` (`agent/src/key_sink.hpp`), the mouse through `MouseSink` (`agent/src/mouse_sink.hpp`; the protocol carries relative motion, so the receiver decides what it moves) and the clipboard through `Clipboard` (`agent/src/clipboard.hpp`; X11 for Gamescope's displays, ext-data-control for the Desktop). Another keyboard can speak the protocol directly with `protocol/framebridge_protocol.{h,c}`.
 - **The PC side is split.** `pc/Core` knows no operating system: it reaches hooks, clipboard and layouts through `IPlatform`, and the tray and windows through `IShell` (`pc/Core/Platform.cs`). `Bridge` starts and ends capture, `KeyRouter` decides which side gets each key.
 - **OpenVR** is loaded at run time from SteamVR (`VrKeyboard`, `agent/src/vr_keyboard.{hpp,cpp}`), so the agent runs without SteamVR and never starts it.
 - **Setup** (`pc/Core/FrameSetup.cs`, `FrameDiscovery.cs`) finds Frames through Valve's devkit service (`_steamos-devkit._tcp` over mDNS) and pairs through its `/register` on port 32000.

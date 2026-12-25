@@ -2,7 +2,9 @@
 
 #include "clipboard.hpp"
 
+#include <chrono>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -31,12 +33,18 @@ class X11Clipboard : public Clipboard {
     struct Display;
 
   private:
-    void connect(const std::string& name);
+    bool connect(const std::string& name);
     void handle(Display& display);
     std::filesystem::path sockets_;
     std::size_t max_bytes_;
     bool watch_{};
     std::vector<std::unique_ptr<Display>> displays_;
+    // Displays that turned us down, by name, and when to ask again.
+    struct Refusal {
+        std::filesystem::file_time_type socket;
+        std::chrono::steady_clock::time_point until;
+    };
+    std::map<std::string, Refusal> refused_;
     std::string owned_;                  // what set() offers; never logged
     std::optional<std::string> change_;  // the newest unreported copy
     std::optional<std::string> last_;    // last text seen either way, to drop echoes

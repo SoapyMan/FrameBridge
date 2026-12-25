@@ -5,7 +5,7 @@
 #   .\agent\deploy.ps1 -Frame steamos@<frame-ip>
 #
 # Needs key-based ssh (no password prompts) and, on the Frame, the compiler,
-# cmake, ninja and the libxcb headers that SteamOS on the Frame ships.
+# cmake, ninja and the libxcb and Wayland headers that SteamOS on the Frame ships.
 param(
     [Parameter(Mandatory)][string]$Frame,
     [switch]$NoInstall,
@@ -17,9 +17,9 @@ $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot   # the repository
 $archive = Join-Path $env:TEMP 'framebridge-agent-src.tar'
 if (Test-Path $archive) { Remove-Item $archive }
-# Only the agent, the shared protocol and OpenVR's header: nothing else from
+# Only the agent, the shared protocol, OpenVR's header and Wayland's protocol: nothing else from
 # the repository.
-tar.exe -cf $archive -C $root --exclude=build protocol agent/CMakeLists.txt agent/src agent/tests third_party/openvr/openvr.h
+tar.exe -cf $archive -C $root --exclude=build protocol agent/CMakeLists.txt agent/src agent/tests third_party/openvr/openvr.h third_party/wayland-protocols
 if ($LASTEXITCODE -ne 0) { throw 'tar failed' }
 
 $dir = '/tmp/framebridge-agent-build'

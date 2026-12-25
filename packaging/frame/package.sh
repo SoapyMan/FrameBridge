@@ -40,6 +40,7 @@ cp "$SOURCE/packaging/frame/framebridge.desktop" "$SOURCE/packaging/framebridge.
 echo "$VERSION" > $app/VERSION
 cp "$SOURCE/LICENSE" $app/usr/share/doc/framebridge/LICENSE
 cp "$SOURCE/third_party/openvr/LICENSE" $app/usr/share/doc/framebridge/LICENSE.openvr
+cp "$SOURCE/third_party/wayland-protocols/LICENSE" $app/usr/share/doc/framebridge/LICENSE.wayland-protocols
 cp "$SOURCE/third_party/appimage-runtime/LICENSE" $app/usr/share/doc/framebridge/LICENSE.appimage-runtime
 
 curl -fsSL -o runtime "$RUNTIME_URL"
