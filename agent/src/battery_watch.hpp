@@ -30,6 +30,7 @@ struct BatteryStore {
     struct Settings {
         bool notify{true};
         int low_percent{20};
+        int sleep_minutes{}; // off the head on battery; 0, until a PC says otherwise: never
     };
     struct Picture {
         int width{}, height{};
@@ -52,8 +53,9 @@ struct BatteryStore {
     std::string folder_;
 };
 
-// framebridge-agent --watch-battery: shows the warnings in VR for as long as
-// it runs, with or without a PC. Returns only on an error.
+// framebridge-agent --watch-battery: shows the warnings in VR and puts a
+// headset left awake to sleep, for as long as it runs, with or without a PC.
+// SIGUSR1 asks it to sleep now. Returns only on an error.
 int watch_battery();
 
 } // namespace framebridge

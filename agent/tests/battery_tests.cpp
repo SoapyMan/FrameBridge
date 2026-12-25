@@ -1,5 +1,6 @@
 #include "battery.hpp"
 #include "battery_watch.hpp"
+#include "sleep.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -81,11 +82,21 @@ int main() {
     CHECK(levels(again, 20, State::Charging, {19}).empty());
     CHECK(levels(again, 20, State::Discharging, {19, 18}) == "1@19 ");
 
+    // Sleep after 15 minutes idle; used, charged or woken, it starts anew.
+    framebridge::SleepRule rule;
+    CHECK(!rule.due(true, 15, 0) && !rule.due(true, 15, 899) && rule.due(true, 15, 900));
+    rule.postpone(960);
+    CHECK(!rule.due(true, 15, 959) && rule.due(true, 15, 960));
+    CHECK(!rule.due(false, 15, 1000) && !rule.due(true, 15, 1001) && !rule.due(true, 15, 1900) && rule.due(true, 15, 1901));
+    rule.restart();
+    CHECK(!rule.due(true, 15, 1902) && !rule.due(true, 15, 2801) && rule.due(true, 15, 2802));
+    CHECK(!rule.due(true, 0, 99999)); // switched off
+
     // What the PC leaves is read back; a picture of the wrong size is not kept.
     const framebridge::BatteryStore store((folder / "store").string());
     CHECK(store.settings().notify && store.settings().low_percent == 20);
-    store.save({false, 35});
-    CHECK(!store.settings().notify && store.settings().low_percent == 35);
+    store.save({false, 35, 15});
+    CHECK(!store.settings().notify && store.settings().low_percent == 35 && store.settings().sleep_minutes == 15);
     const unsigned char picture[] = {2, 0, 1, 0, 1, 2, 3, 4, 5, 6, 7, 8};
     CHECK(store.picture(1).rgba.empty());
     store.save_picture(1, picture, sizeof picture - 1);

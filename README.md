@@ -47,7 +47,7 @@ The window shows each step with its state: the SSH client in Windows, key login 
 
 **Developer Mode stays on** while you use FrameBridge: it reaches the Frame through it. Developer Mode also lets devices on your network in over SSH (with a paired key or the password, if you set one), adb and remote desktop, so keep the Frame on networks you trust and choose a strong password if you set one.
 
-What ends up on the Frame: `~/.local/bin/framebridge-agent`, its user service `framebridge-battery` in `~/.config/systemd/user`, and the SteamVR driver in `~/.local/share/framebridge`, registered with SteamVR through `vrpathreg`. Nothing in SteamVR's or Steam's own folders changes, and nothing runs as root. The PC starts the agent for the length of its SSH session; the service runs while SteamVR does and only shows the [battery warnings](#battery).
+What ends up on the Frame: `~/.local/bin/framebridge-agent`, its user service `framebridge-battery` in `~/.config/systemd/user`, and the SteamVR driver in `~/.local/share/framebridge`, registered with SteamVR through `vrpathreg`. Nothing in SteamVR's or Steam's own folders changes, and nothing runs as root. The PC starts the agent for the length of its SSH session; the service runs while SteamVR does, shows the [battery warnings](#battery) and puts the Frame to sleep.
 
 ## Usage
 
@@ -123,7 +123,9 @@ The number on the tray icon is the Frame's charge in percent: white, yellow from
 
 The low battery warnings show in the headset too, for 5 seconds, or as soon as you put it on. The Frame shows them by itself, so they also work while the PC is off or FrameBridge isn't running there. It uses the settings from the last connection. The warning about losing charge while plugged in comes from the PC, and shows in the headset only while capturing.
 
-"Remind me when the headset is off for 10 minutes but awake" (on by default) tells you once that a headset you took off is still running on its battery. It goes to sleep with its power button.
+"Put the Frame to sleep when the headset is off and on battery" (on by default) does so after "Sleep after", 5 to 60 minutes (15 by default). SteamOS has such a setting too, but on the Frame it did nothing in our tests. The Frame does this by itself, also without the PC. It stays awake while it is charging, downloading or in use over another SSH connection. Its power button wakes it. "Put the Frame to sleep" in the tray menu does it at once; it is available while the headset is off.
+
+"Remind me when the headset is off for … minutes but awake" (on by default) tells you once that a headset you took off is still running on its battery: 5 minutes after it should have gone to sleep, or after 10 minutes if automatic sleep is off.
 
 ### Clipboard
 
@@ -159,6 +161,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
 | `CaptureIndicator` | `Overlay` | `Overlay` (banner), `Notification`, `Off` (tray icon only) |
 | `IndicatorPosition` | `TopCenter` | `TopCenter`, `BottomCenter`, `TopRight`, `BottomRight` |
 | `VrBanner` | `true` | the banner in the headset too |
+| `AutoSleep`, `AutoSleepMinutes` | `true`, `15` | putting the Frame to sleep when the headset is off and on battery, and after how long |
 | `BatteryNotify`, `BatteryLowPercent` | `true`, `20` | notifications about the Frame's battery, and the first warning's percentage |
 | `AwakeReminder`, `AwakeReminderMinutes` | `true`, `10` | the reminder that the headset is off but awake, and after how long |
 | `UiLanguage` | empty | interface language: `en`, `ru` or another from `languages`; empty: as Windows |

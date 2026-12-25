@@ -76,6 +76,13 @@ sealed class Settings
     // Says once that the headset, off for this long, is awake and on battery.
     public bool AwakeReminder { get; set; } = true;
     public int AwakeReminderMinutes { get; set; } = 10;
+    // The Frame goes to sleep by itself, also without this PC, once the
+    // headset has been off and on battery for so long.
+    public bool AutoSleep { get; set; } = true;
+    public int AutoSleepMinutes { get; set; } = 15;
+    // With that on, only a Frame that didn't is worth reminding of.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int AwakeAfterMinutes => AutoSleep ? AutoSleepMinutes + 5 : Math.Max(1, AwakeReminderMinutes);
     // The capture banner in the headset too, below the wearer's gaze.
     public bool VrBanner { get; set; } = true;
 

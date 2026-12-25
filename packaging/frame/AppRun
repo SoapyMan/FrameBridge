@@ -1,8 +1,8 @@
 #!/bin/sh
 # FrameBridge for the Steam Frame. Installs framebridge-agent and the SteamVR
 # driver into the user's home; nothing outside it changes. A user service,
-# framebridge-battery, runs while SteamVR does and shows battery warnings in
-# VR; nothing runs as root. Opened by itself (Desktop Mode) it walks through
+# framebridge-battery, runs while SteamVR does, shows battery warnings in VR
+# and puts a headset left awake to sleep; nothing runs as root. Opened by itself (Desktop Mode) it walks through
 # SSH and the install with kdialog; the PC helper runs it with --install over
 # SSH.
 #

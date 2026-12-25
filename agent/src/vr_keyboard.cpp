@@ -155,6 +155,14 @@ void VrKeyboard::apply_banner() {
     if (!banner_dirty_ || !connected_ || !overlay_ || banner_failed_) {
         return;
     }
+    // Nobody sees it with the headset off, and it must not be sent then:
+    // SteamVR reads the pixels from this process's memory when it next draws,
+    // and its compositor may crash if the process has gone by that time. Kept
+    // until the headset is on.
+    if (!banner_rgba_.empty() && activity_ != vr::k_EDeviceActivityLevel_UserInteraction &&
+        activity_ != vr::k_EDeviceActivityLevel_UserInteraction_Timeout) {
+        return;
+    }
     banner_dirty_ = false;
     auto* overlay = static_cast<vr::IVROverlay*>(overlay_);
     if (banner_rgba_.empty()) {
@@ -182,7 +190,6 @@ void VrKeyboard::apply_banner() {
         place.m[2][3] = banner_ahead;
         overlay->SetOverlayTransformTrackedDeviceRelative(banner_, vr::k_unTrackedDeviceIndex_Hmd, &place);
     }
-    // SteamVR copies the pixels into its own texture.
     const auto error = overlay->SetOverlayRaw(banner_, banner_rgba_.data(), static_cast<std::uint32_t>(banner_width_),
                                               static_cast<std::uint32_t>(banner_height_), 4);
     if (error != vr::VROverlayError_None) {

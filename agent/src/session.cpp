@@ -212,12 +212,14 @@ void Session::apply_settings(const std::string& lines) {
                     pointer->wake();
                 }
             }
-        } else if (key == "battery_notify" || key == "battery_low") {
+        } else if (key == "battery_notify" || key == "battery_low" || key == "sleep_minutes") {
             auto kept = battery_store_.settings();
             if (key == "battery_notify") {
                 kept.notify = value == "1";
-            } else {
+            } else if (key == "battery_low") {
                 kept.low_percent = std::atoi(value.c_str());
+            } else {
+                kept.sleep_minutes = std::atoi(value.c_str());
             }
             battery_store_.save(kept);
         } else if (key == "layout") {
@@ -289,6 +291,13 @@ bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_
     case FBR_BATTERY_BANNER:
         if (length > 1) {
             battery_store_.save_picture(payload[0], payload + 1, length - 1);
+        }
+        return true;
+    case FBR_SLEEP:
+        // The watcher does it: logind refuses a session over SSH.
+        if (std::system("systemctl --user kill --signal=USR1 --kill-whom=main framebridge-battery.service "
+                        ">/dev/null 2>&1") != 0) {
+            status(2, "can't sleep: framebridge-battery isn't running");
         }
         return true;
     case FBR_SCREENSHOT:

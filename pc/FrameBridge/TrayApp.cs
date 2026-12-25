@@ -23,6 +23,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
     readonly System.Windows.Forms.Timer batterySend_ = new() { Interval = 1000 };
     ToolStripMenuItem statusItem_ = new() { Enabled = false };
     ToolStripMenuItem captureItem_ = new();
+    ToolStripMenuItem sleepItem_ = new();
     PanelState panel_ = PanelState.None;
     // Capture the panel turned on, which its closing turns off again. A
     // capture the user started or ended by hand is theirs.
@@ -87,7 +88,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         tray_ = new NotifyIcon { Icon = TrayIcon.Get(TrayIcon.Offline, null), Visible = true, ContextMenuStrip = BuildMenu() };
         vrHide_.Tick += (_, _) => HideVrBanner();
         battery_.LowPercent = settings_.BatteryLowPercent;
-        battery_.AwakeLimit = TimeSpan.FromMinutes(Math.Max(1, settings_.AwakeReminderMinutes));
+        battery_.AwakeLimit = TimeSpan.FromMinutes(settings_.AwakeAfterMinutes);
         batteryTimer_.Tick += (_, _) =>
         {
             if (settings_.AwakeReminder && battery_.LeftAwake(DateTime.UtcNow))
@@ -161,6 +162,9 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         menu.Items.Add(captureItem_);
         mouseVrItem_.Click += (_, _) => SetMouseInVr(!settings_.MouseInVr);
         menu.Items.Add(mouseVrItem_);
+        sleepItem_ = new ToolStripMenuItem(Ui.T("menu.sleep"));
+        sleepItem_.Click += (_, _) => link_.Send(Protocol.Frame(Protocol.Sleep, ReadOnlySpan<byte>.Empty));
+        menu.Items.Add(sleepItem_);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Ui.T("menu.preferences"), null, (_, _) => ShowSettings());
         menu.Items.Add(Ui.T("menu.setup"), null, (_, _) => Setup());
@@ -314,6 +318,26 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         settings_.BatteryLowPercent = percent;
         settings_.Save();
         battery_.LowPercent = percent; // from the next report on, not at once
+        SendBatteryWarningsSoon();
+        UpdateUi();
+    }
+
+    public void SetAutoSleep(bool on)
+    {
+        settings_.AutoSleep = on;
+        ApplyAutoSleep();
+    }
+
+    public void SetAutoSleepMinutes(int minutes)
+    {
+        settings_.AutoSleepMinutes = minutes;
+        ApplyAutoSleep();
+    }
+
+    void ApplyAutoSleep()
+    {
+        settings_.Save();
+        battery_.AwakeLimit = TimeSpan.FromMinutes(settings_.AwakeAfterMinutes);
         SendBatteryWarningsSoon();
         UpdateUi();
     }
@@ -477,6 +501,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         {
             new KeyValuePair<string, string>("battery_notify", settings_.BatteryNotify ? "1" : "0"),
             new KeyValuePair<string, string>("battery_low", battery_.LowPercent.ToString()),
+            new KeyValuePair<string, string>("sleep_minutes", settings_.AutoSleep ? settings_.AutoSleepMinutes.ToString() : "0"),
         }));
         // "20% or less": the Frame can't write the number of the moment.
         using var low = CaptureIndicator.RenderForVr(Ui.T("battery.vr", battery_.LowPercent), Ui.T("battery.low.detail"), false);
@@ -824,6 +849,7 @@ sealed class TrayApp : ApplicationContext, ISettingsActions
         captureItem_.Enabled = connected || capture_.Capturing;
         mouseVrItem_.ShortcutKeyDisplayString = settings_.MouseVrHotkey;
         mouseVrItem_.Checked = settings_.MouseInVr;
+        sleepItem_.Enabled = connected && headsetOff_; // never in front of someone's eyes
         settingsWindow_?.ShowValues();
         var tip = capture_.Capturing ? Ui.T("tip.capturing") + (battery.Length > 0 ? ", " + battery : "")
                                       : "FrameBridge: " + state;

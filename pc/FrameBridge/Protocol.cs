@@ -24,6 +24,7 @@ static class Protocol
     public const byte Banner = 13;
     public const byte Screenshot = 14;
     public const byte BatteryBanner = 15;
+    public const byte Sleep = 16;
     public const byte Panel = 20;
     public const byte Headset = 21;
     public const byte Picture = 22;

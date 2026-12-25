@@ -30,6 +30,8 @@ interface ISettingsActions
     void SetBatteryNotify(bool on);
     void SetBatteryLowPercent(int percent);
     void SetAwakeReminder(bool on);
+    void SetAutoSleep(bool on);
+    void SetAutoSleepMinutes(int minutes);
     void SetUiLanguage(string tag);
     void SetAutostart(bool on);
     void OpenSetup();
@@ -73,6 +75,9 @@ sealed class SettingsWindow : Form
     TrackBar batteryLow_ = new();
     Label batteryLowText_ = new();
     CheckBox awakeReminder_ = new();
+    CheckBox autoSleep_ = new();
+    TrackBar sleepMinutes_ = new();
+    Label sleepMinutesText_ = new();
     ComboBox uiLanguage_ = Choice();
     CheckBox autostart_ = new();
 
@@ -97,6 +102,7 @@ sealed class SettingsWindow : Form
     };
     // The slider's steps, in percent: 10 to 50.
     const int BatteryStep = 5;
+    const int SleepStep = 5; // minutes
     static readonly string[] LanguageHotkeys = { "alt+shift", "ctrl+shift", "win+space", "ctrl+space", "none" };
     static readonly (ClipboardMode Mode, string Key)[] ClipboardModes =
     {
@@ -164,6 +170,9 @@ sealed class SettingsWindow : Form
         batteryLow_ = new TrackBar { Minimum = 10 / BatteryStep, Maximum = 50 / BatteryStep, LargeChange = 1, AutoSize = false, Width = 200, Height = 32 };
         batteryLowText_ = new Label { AutoSize = true, Margin = new Padding(3, 7, 3, 3) };
         awakeReminder_ = new CheckBox { AutoSize = true };
+        autoSleep_ = new CheckBox { AutoSize = true, Text = Ui.T("settings.battery.sleep") };
+        sleepMinutes_ = new TrackBar { Minimum = 5 / SleepStep, Maximum = 60 / SleepStep, LargeChange = 1, AutoSize = false, Width = 200, Height = 32 };
+        sleepMinutesText_ = new Label { AutoSize = true, Margin = new Padding(3, 7, 3, 3) };
         uiLanguage_ = Choice();
         autostart_ = new CheckBox { AutoSize = true, Text = Ui.T("menu.autostart") };
 
@@ -232,6 +241,8 @@ sealed class SettingsWindow : Form
         right.Controls.Add(Group("settings.group.battery",
             batteryNotify_,
             Labeled("settings.battery.low", Row(batteryLow_, batteryLowText_)),
+            autoSleep_,
+            Labeled("settings.battery.sleep_after", Row(sleepMinutes_, sleepMinutesText_)),
             awakeReminder_));
 
         var system = Ui.Available.FirstOrDefault(language => language.Tag == Ui.SystemTag).Name ?? "English";
@@ -292,8 +303,12 @@ sealed class SettingsWindow : Form
             batteryLow_.Value = Math.Clamp(settings.BatteryLowPercent / BatteryStep, batteryLow_.Minimum, batteryLow_.Maximum);
             batteryLow_.Enabled = settings.BatteryNotify;
             batteryLowText_.Text = settings.BatteryLowPercent + "%";
-            awakeReminder_.Text = Ui.T("settings.battery.awake", settings.AwakeReminderMinutes);
+            awakeReminder_.Text = Ui.T("settings.battery.awake", settings.AwakeAfterMinutes);
             awakeReminder_.Checked = settings.AwakeReminder;
+            autoSleep_.Checked = settings.AutoSleep;
+            sleepMinutes_.Value = Math.Clamp(settings.AutoSleepMinutes / SleepStep, sleepMinutes_.Minimum, sleepMinutes_.Maximum);
+            sleepMinutes_.Enabled = settings.AutoSleep;
+            sleepMinutesText_.Text = Ui.T("settings.battery.minutes", settings.AutoSleepMinutes);
             uiLanguage_.SelectedIndex = Math.Max(0, uiTags_.IndexOf(settings.UiLanguage));
             autostart_.Checked = Autostart.Enabled;
         }
@@ -354,6 +369,8 @@ sealed class SettingsWindow : Form
         When(vrBanner_, () => actions_.SetVrBanner(vrBanner_.Checked));
         When(batteryNotify_, () => actions_.SetBatteryNotify(batteryNotify_.Checked));
         When(batteryLow_, () => actions_.SetBatteryLowPercent(batteryLow_.Value * BatteryStep));
+        When(autoSleep_, () => actions_.SetAutoSleep(autoSleep_.Checked));
+        When(sleepMinutes_, () => actions_.SetAutoSleepMinutes(sleepMinutes_.Value * SleepStep));
         When(awakeReminder_, () => actions_.SetAwakeReminder(awakeReminder_.Checked));
         When(uiLanguage_, () =>
         {
@@ -562,6 +579,8 @@ sealed class PreviewSettingsActions : ISettingsActions
     public void SetBatteryNotify(bool on) { }
     public void SetBatteryLowPercent(int percent) { }
     public void SetAwakeReminder(bool on) { }
+    public void SetAutoSleep(bool on) { }
+    public void SetAutoSleepMinutes(int minutes) { }
     public void SetUiLanguage(string tag) { }
     public void SetAutostart(bool on) { }
     public void OpenSetup() { }

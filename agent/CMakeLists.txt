@@ -23,6 +23,7 @@ add_executable(framebridge-agent
     src/laser_mouse.cpp
     src/main.cpp
     src/session.cpp
+    src/sleep.cpp
     src/uinput_mouse.cpp
     src/uinput_sink.cpp
     src/vr_keyboard.cpp
@@ -38,7 +39,7 @@ target_link_libraries(framebridge-protocol-tests PRIVATE framebridge_protocol)
 enable_testing()
 add_test(NAME protocol COMMAND framebridge-protocol-tests)
 add_executable(framebridge-battery-tests tests/battery_tests.cpp src/battery.cpp src/battery_watch.cpp
-    src/vr_keyboard.cpp)
+    src/sleep.cpp src/vr_keyboard.cpp)
 target_include_directories(framebridge-battery-tests PRIVATE src ../third_party/openvr)
 target_link_libraries(framebridge-battery-tests PRIVATE framebridge_protocol ${CMAKE_DL_LIBS})
 add_test(NAME battery COMMAND framebridge-battery-tests)

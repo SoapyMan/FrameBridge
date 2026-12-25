@@ -1,7 +1,8 @@
-# Shows FrameBridge's battery warnings in the headset, also without a PC.
+# Shows FrameBridge's battery warnings in the headset and puts one left awake
+# to sleep, also without a PC.
 # Runs exactly while SteamVR does. Installed and removed by AppRun.
 [Unit]
-Description=FrameBridge battery warnings in VR
+Description=FrameBridge battery warnings and sleep
 After=steamvr.service
 PartOf=steamvr.service
 

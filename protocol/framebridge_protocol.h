@@ -66,6 +66,8 @@ enum fbr_type {
      * in BANNER: the battery warning the server keeps and shows in VR by
      * itself, also without a client. */
     FBR_BATTERY_BANNER = 15,
+    /* client -> server: empty: sleep now, unless the headset is on. */
+    FBR_SLEEP = 16,
     /* server -> client: a keyboard is open on the Frame (docs/protocol.md):
      * u8 shown, u8 target (enum fbr_target), u8 typing_ok, UTF-8 language. */
     FBR_PANEL = 20,
