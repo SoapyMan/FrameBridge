@@ -114,12 +114,6 @@ sealed class TrayApp : ApplicationContext, IShell
     public void Notify(string title, string text, int milliseconds, bool warning) =>
         tray_.ShowBalloonTip(milliseconds, title, text, warning ? ToolTipIcon.Warning : ToolTipIcon.Info);
 
-    public RgbaImage RenderForVr(string title, string detail, bool calm)
-    {
-        using var picture = CaptureIndicator.RenderForVr(title, detail, calm);
-        return CaptureIndicator.ToRgba(picture);
-    }
-
     public void OpenSetup()
     {
         if (setupOpen_)

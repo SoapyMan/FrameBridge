@@ -29,3 +29,19 @@ AppImage too.
 (https://gitlab.freedesktop.org/wayland/wayland-protocols, `staging/ext-data-control`), as SteamOS ships
 it, unchanged. The agent's build makes C code of it with `wayland-scanner`.
 `wayland-protocols/LICENSE` is its license, shipped inside the AppImage too.
+
+## Roboto
+
+`roboto/Roboto-Regular.ttf` and `roboto/Roboto-Medium.ttf` are Google's Roboto, from `src/hinted` of
+https://github.com/googlefonts/roboto-2 at commit `38062f4b4a0be4346d07a928408da21602545e9e`, made smaller with
+`tools/trim_font.py`: only the outlines of Latin, Greek and Cyrillic letters and the tables that drawing needs
+are left. The banners in the headset are drawn with them. SHA-256 of the originals:
+`56a45233d29f11b4dfb86d248e921939d115778f87325e7ae8cc108383d6664d` (Regular),
+`2879a5ecb7fbfa13a7fc3e2cdd7fecbf73aa45e91b541dfdfa2c442eed0aac21` (Medium). `roboto/LICENSE` is their license,
+Apache 2.0.
+
+## StbTrueTypeSharp
+
+The PC program takes StbTrueTypeSharp 1.26.13 (https://github.com/StbSharp/StbTrueTypeSharp), a C# port of
+stb_truetype, from NuGet; it isn't kept here. It is in the public domain (Unlicense) or, as one chooses, under
+the MIT license.

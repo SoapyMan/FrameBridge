@@ -323,7 +323,14 @@ sealed class Bridge : ISettingsActions, IDisposable
     {
         settings_.VrBanner = on;
         settings_.Save();
-        SendVrBanner(keys_.Capturing);
+        if (on && keys_.Capturing)
+        {
+            SendVrBanner(true);
+        }
+        else
+        {
+            HideVrBanner();
+        }
     }
 
     public void SetBatteryNotify(bool on)
@@ -390,8 +397,8 @@ sealed class Bridge : ISettingsActions, IDisposable
         }));
         if (settings_.VrBanner)
         {
-            var picture = shell_.RenderForVr(Ui.T(on ? "banner.mouse_vr.on" : "banner.mouse_vr.off"),
-                settings_.MouseVrHotkey.Length > 0 ? Ui.T("banner.mouse_vr.detail", settings_.MouseVrHotkey) : "", true);
+            var picture = VrBanner.Render(Ui.T(on ? "banner.mouse_vr.on" : "banner.mouse_vr.off"),
+                settings_.MouseVrHotkey.Length > 0 ? Ui.T("banner.mouse_vr.detail", settings_.MouseVrHotkey) : "", BannerKind.Message);
             ShowVrBanner(picture);
         }
         shell_.Update();
@@ -410,13 +417,13 @@ sealed class Bridge : ISettingsActions, IDisposable
         var saved = png != null && Screenshots.Keep(png, settings_, clipboardPort_);
         if (settings_.VrBanner && keys_.Capturing)
         {
-            var picture = shell_.RenderForVr(Ui.T(saved ? "banner.screenshot" : "banner.screenshot.failed"),
+            var picture = VrBanner.Render(Ui.T(saved ? "banner.screenshot" : "banner.screenshot.failed"),
                 saved ? Ui.T(settings_.Screenshot switch
                 {
                     ScreenshotMode.Clipboard => "banner.screenshot.clipboard",
                     ScreenshotMode.File => "banner.screenshot.file",
                     _ => "banner.screenshot.both",
-                }) : "", saved);
+                }) : "", saved ? BannerKind.Message : BannerKind.Warning);
             ShowVrBanner(picture);
         }
         else if (!saved)
@@ -510,7 +517,7 @@ sealed class Bridge : ISettingsActions, IDisposable
         // the Frame tells there itself (SendBatteryWarnings).
         if (alert == BatteryAlert.WeakCharger && settings_.VrBanner && keys_.Capturing)
         {
-            var picture = shell_.RenderForVr(title, detail, false);
+            var picture = VrBanner.Render(title, detail, BannerKind.Warning);
             ShowVrBanner(picture);
         }
     }
@@ -527,16 +534,10 @@ sealed class Bridge : ISettingsActions, IDisposable
             new KeyValuePair<string, string>("sleep_minutes", settings_.AutoSleep ? settings_.AutoSleepMinutes.ToString() : "0"),
         }));
         // "20% or less": the Frame can't write the number of the moment.
-        var low = shell_.RenderForVr(Ui.T("battery.vr", battery_.LowPercent), Ui.T("battery.low.detail"), false);
-        if (low != null)
-        {
-            link_.Send(Protocol.BatteryBannerFrame(1, low));
-        }
-        var veryLow = shell_.RenderForVr(Ui.T("battery.vr", battery_.VeryLowPercent), Ui.T("battery.very_low.detail"), false);
-        if (veryLow != null)
-        {
-            link_.Send(Protocol.BatteryBannerFrame(2, veryLow));
-        }
+        var low = VrBanner.Render(Ui.T("battery.vr", battery_.LowPercent), Ui.T("battery.low.detail"), BannerKind.Warning);
+        link_.Send(Protocol.BatteryBannerFrame(1, low));
+        var veryLow = VrBanner.Render(Ui.T("battery.vr", battery_.VeryLowPercent), Ui.T("battery.very_low.detail"), BannerKind.Warning);
+        link_.Send(Protocol.BatteryBannerFrame(2, veryLow));
     }
 
     // Not at every step of the slider.
@@ -592,7 +593,7 @@ sealed class Bridge : ISettingsActions, IDisposable
             SetCapture(false);
             if (settings_.CaptureIndicator == IndicatorMode.Overlay)
             {
-                shell_.Indicator.ShowMessage(Ui.T("banner.headset_off"), Ui.T("banner.headset_off.detail"), 2000);
+                shell_.Indicator.ShowMessage(Ui.T("banner.headset_off"), Ui.T("banner.headset_off.detail"), 2000, BannerKind.Released);
             }
         }
         shell_.Update();
@@ -679,10 +680,10 @@ sealed class Bridge : ISettingsActions, IDisposable
             ShowCapturingBanner();
             break;
         case IndicatorMode.Overlay when lost:
-            shell_.Indicator.ShowMessage(Ui.T("banner.lost"), Ui.T("banner.lost.detail"), 3000, true);
+            shell_.Indicator.ShowMessage(Ui.T("banner.lost"), Ui.T("banner.lost.detail"), 3000, BannerKind.Warning);
             break;
         case IndicatorMode.Overlay:
-            shell_.Indicator.ShowMessage(Ui.T("banner.released"), Ui.T("banner.released.detail", hotkey), 1500);
+            shell_.Indicator.ShowMessage(Ui.T("banner.released"), Ui.T("banner.released.detail", hotkey), 1500, BannerKind.Released);
             break;
         case IndicatorMode.Notification:
             shell_.Notify("FrameBridge",
@@ -694,25 +695,22 @@ sealed class Bridge : ISettingsActions, IDisposable
         }
     }
 
-    // The banner in the headset: drawn here, shown by the agent while
-    // capturing; the same picture whatever the screen banner's mode.
+    // The banner in the headset: drawn here, shown by the agent, whatever the
+    // screen banner's mode. Nobody sees it once the headset is off.
     void SendVrBanner(bool capturing)
     {
-        if (!capturing || !settings_.VrBanner)
+        if (!settings_.VrBanner || (!capturing && (headsetOff_ || link_.State != LinkState.Connected)))
         {
             HideVrBanner();
             return;
         }
-        var (title, detail) = CapturingText();
-        ShowVrBanner(shell_.RenderForVr(title, detail, false));
+        var (title, detail) = capturing ? CapturingText()
+                                        : (Ui.T("banner.released"), Ui.T("banner.released.detail", settings_.CaptureHotkey));
+        ShowVrBanner(VrBanner.Render(title, detail, capturing ? BannerKind.Capture : BannerKind.Released));
     }
 
-    void ShowVrBanner(RgbaImage? picture)
+    void ShowVrBanner(RgbaImage picture)
     {
-        if (picture == null)
-        {
-            return;
-        }
         link_.Send(Protocol.BannerFrame(picture));
         vrHide_.Stop();
         vrHide_.Start();
@@ -821,7 +819,7 @@ sealed class Bridge : ISettingsActions, IDisposable
         shell_.Notify(title, detail, 10000, warning: true);
         if (settings_.VrBanner)
         {
-            ShowVrBanner(shell_.RenderForVr(title, detail, false));
+            ShowVrBanner(VrBanner.Render(title, detail, BannerKind.Warning));
         }
     }
 

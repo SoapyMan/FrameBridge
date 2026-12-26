@@ -31,7 +31,13 @@ static class Program
             window.DrawToBitmap(image, new Rectangle(Point.Empty, window.Size));
             image.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
             var (title, detail) = Bridge.CapturingText("Ctrl+Alt+F12", true, "RU");
-            using var banner = CaptureIndicator.RenderForVr(title, detail, false);
+            var picture = VrBanner.Render(title, detail, BannerKind.Capture);
+            using var banner = new Bitmap(picture.Width, picture.Height);
+            for (var i = 0; i < picture.Pixels.Length; i += 4)
+            {
+                var pixel = picture.Pixels.AsSpan(i, 4);
+                banner.SetPixel(i / 4 % picture.Width, i / 4 / picture.Width, Color.FromArgb(pixel[3], pixel[0], pixel[1], pixel[2]));
+            }
             banner.Save(Path.ChangeExtension(args[1], ".vr.png"), System.Drawing.Imaging.ImageFormat.Png);
             return;
         }

@@ -62,13 +62,17 @@ interface ILayouts
 // A picture for the headset: rows of RGBA, alpha not multiplied in.
 sealed record RgbaImage(int Width, int Height, byte[] Pixels);
 
+// What a banner is about, told by its stripe: orange while the keyboard goes
+// to the Frame and for warnings, green when it has come back, blue otherwise.
+enum BannerKind { Capture, Released, Message, Warning }
+
 // The banner on the PC's screen.
 interface IIndicator
 {
     IndicatorPosition Position { get; set; }
     // Stays until Clear() or the next message.
     void ShowCapturing(string title, string detail);
-    void ShowMessage(string title, string detail, int milliseconds, bool warning = false);
+    void ShowMessage(string title, string detail, int milliseconds, BannerKind kind);
     void Clear();
 }
 
@@ -79,9 +83,6 @@ interface IShell
     // Something shown may have changed: the icon, the menu, open settings.
     void Update();
     void Notify(string title, string text, int milliseconds, bool warning);
-    // `calm`: a passing message, not capture or a warning. Null when the
-    // program can't draw: the headset then shows nothing.
-    RgbaImage? RenderForVr(string title, string detail, bool calm);
     void OpenSetup();
     // Asks with the text of this key whether to open the setup. False when it
     // is open already, and nothing was asked.

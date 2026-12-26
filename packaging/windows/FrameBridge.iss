@@ -49,6 +49,7 @@ ru.RemoveSettings=Удалить и настройки и журнал FrameBrid
 Name: "autostart"; Description: "{cm:Autostart}"
 
 [Files]
+Source: "..\..\third_party\roboto\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.roboto"; Flags: ignoreversion
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Source: "{#AppImage}"; DestDir: "{app}\frame"; Flags: ignoreversion
 

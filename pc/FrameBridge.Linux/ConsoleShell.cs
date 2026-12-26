@@ -34,9 +34,8 @@ sealed class ConsoleShell : IShell, IIndicator
 
     public void Notify(string title, string text, int milliseconds, bool warning) => Say(text);
     public void ShowCapturing(string title, string detail) => Say(title, detail);
-    public void ShowMessage(string title, string detail, int milliseconds, bool warning) => Say(title, detail);
+    public void ShowMessage(string title, string detail, int milliseconds, BannerKind kind) => Say(title, detail);
     public void Clear() { }
-    public RgbaImage? RenderForVr(string title, string detail, bool calm) => null;
     public void OpenSetup() => Say("FrameBridge --setup");
 
     public bool OfferSetup(string messageKey)

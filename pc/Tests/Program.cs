@@ -14,6 +14,7 @@ var tests = new (string Name, Action Run)[]
     ("hotkeys are read from text", HotkeyText),
     ("kde's layouts are read", KdeLayoutList),
     ("kde's keys for switching languages are read", KdeLanguageKeys),
+    ("banners are drawn, with every character of theirs", Banners),
     ("a copy goes to the frame, its own text doesn't come back", ClipboardEcho),
     ("private copies stay on the pc", ClipboardPrivate),
     ("waiting mouse moves are joined, keys keep their order", Batches),
@@ -191,6 +192,33 @@ static void KdeLanguageKeys()
     Same(null, KdeLayouts.ParseHotkey(Keys("Meta+Alt+K"), ""), "one the router doesn't know");
     Same("ctrl+shift", KdeLayouts.ParseHotkey(Keys("none"), "[Layout]\nOptions=caps:none,grp:ctrl_shift_toggle\n"), "xkb's own");
     Same(null, KdeLayouts.ParseHotkey("", ""), "no kde");
+}
+
+static void Banners()
+{
+    var core = typeof(VrBanner).Assembly;
+    foreach (var name in core.GetManifestResourceNames().Where(name => name.StartsWith("lang.")))
+    {
+        using var file = core.GetManifestResourceStream(name)!;
+        var words = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(file)!
+            .Where(word => word.Key.Split('.')[0] is "banner" or "battery" or "console").Select(word => word.Value);
+        Same("", VrBanner.Missing(string.Concat(words)), "characters the font lacks in " + name);
+    }
+    var picture = VrBanner.Render("Клавиатура", "Ctrl+Alt+F12", BannerKind.Capture);
+    int Alpha(int x, int y) => picture.Pixels[(y * picture.Width + x) * 4 + 3];
+    Same(picture.Width * picture.Height * 4, picture.Pixels.Length, "its size");
+    Same(0, Alpha(0, 0), "the corner is clear");
+    Same(255, Alpha(5, picture.Height / 2), "the stripe is solid");
+    Same(240, Alpha(picture.Width - 5, picture.Height / 2), "the plate isn't quite");
+    string Stripe(BannerKind kind)
+    {
+        var one = VrBanner.Render("a", "", kind);
+        return Convert.ToHexString(one.Pixels, (one.Height / 2 * one.Width + 5) * 4, 4);
+    }
+    var kinds = new[] { BannerKind.Capture, BannerKind.Released, BannerKind.Message };
+    Same(3, kinds.Select(Stripe).Distinct().Count(), "capture, release and messages differ in color");
+    Same(true, picture.Pixels.Chunk(4).Any(pixel => pixel[0] == 255 && pixel[2] == 255), "white letters");
+    Same(true, VrBanner.Render("Клавиатура, клавиатура", "", BannerKind.Capture).Width > picture.Width, "a longer title is wider");
 }
 
 static void ClipboardEcho()

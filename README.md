@@ -65,7 +65,7 @@ FrameBridge lives in the tray. Its icon, a headset, is grey without a connection
 
 - While capturing, every key goes to the Frame and Windows sees none of them, Win, Alt+Tab and Ctrl+Esc included. Only Ctrl+Alt+Del and Win+L stay with Windows. Volume and media keys stay on the PC. Ctrl+Alt+F1…F12 goes nowhere: on the Frame it would switch to a text console and leave SteamOS without a keyboard.
 - A banner "The keyboard types on the Frame" stays on the screen with a hint on how to get the keyboard back. It takes no focus and lets clicks through. "Show capture" in the settings switches it to a Windows notification or the tray icon only.
-- In the headset the same banner shows for two seconds below your gaze: when capture starts, when the language changes and, with its blue stripe, when "Mouse in VR" is switched. "Also in the headset" in the settings turns it off.
+- In the headset the same banner shows for two seconds below your gaze: with an orange stripe when capture starts or the language changes, a green one when the keyboard goes back to the PC and a blue one when "Mouse in VR" is switched. "Also in the headset" in the settings turns it off.
 - The Frame repeats held keys by itself. Keys typed by software (Steam streaming, Apollo or Sunshine) are never captured, so nothing loops.
 - Capture ends by itself when the connection is lost, when Windows locks or switches user, when the headset comes off and when FrameBridge exits. Each time the Frame is told to release every key.
 
@@ -197,9 +197,9 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
   pc/linux-input/  framebridge-input, the system service that captures input on Linux
   pc/Tests/     checks of the core's rules
   packaging/    the Frame's AppImage and the PC's installer (build.ps1 in frame/ and windows/), icons
-  tools/        agent_probe.py: checks the agent from the PC, types nothing
+  tools/        agent_probe.py: checks the agent from the PC, types nothing; trim_font.py: makes the banners' font smaller
   docs/         protocol.md (wire format), commit_messages.md (commit rules)
-  third_party/  OpenVR headers (BSD) and the AppImage runtime's license (MIT)
+  third_party/  OpenVR headers (BSD), the Roboto font (Apache 2.0) and the AppImage runtime's license (MIT)
 ```
 
 ```
@@ -263,6 +263,6 @@ The wire format is in [docs/protocol.md](docs/protocol.md).
 ## Credits and license
 
 - [Frametop](https://github.com/Frametop/frametop) showed the treadmill-role laser, and [Frame Control](https://github.com/saphid/frame-control) the devkit service's discovery and pairing; FrameBridge's code for both is its own.
-- The OpenVR headers are Valve's (BSD), and the AppImage runtime is AppImage's type2-runtime (MIT); see [third_party](third_party/README.md).
+- The OpenVR headers are Valve's (BSD), the AppImage runtime is AppImage's type2-runtime (MIT), the banners in VR are drawn with Google's Roboto (Apache 2.0) and StbTrueTypeSharp (public domain); see [third_party](third_party/README.md).
 
 FrameBridge is under the [MIT license](LICENSE).

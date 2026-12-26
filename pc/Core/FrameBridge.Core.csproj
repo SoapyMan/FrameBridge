@@ -5,12 +5,15 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>FrameBridge.Core</AssemblyName>
     <RootNamespace>FrameBridge</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="StbTrueTypeSharp" Version="1.26.13" />
+    <EmbeddedResource Include="..\..\third_party\roboto\*.ttf" LogicalName="font.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Languages\*.json" LogicalName="lang.%(Filename).json" />
     <InternalsVisibleTo Include="FrameBridge" />
     <InternalsVisibleTo Include="FrameBridge.Tests" />
