@@ -1,0 +1,13 @@
+Package: framebridge
+Version: @VERSION@
+Architecture: amd64
+Maintainer: SoapyMan <SoapyMan@users.noreply.github.com>
+Section: utils
+Priority: optional
+Homepage: https://github.com/SoapyMan/FrameBridge
+Installed-Size: @SIZE@
+Depends: @LIBRARIES@, openssh-client, systemd, udev
+Recommends: libgtk-3-0t64 | libgtk-3-0, libgtk-layer-shell0
+Description: PC's keyboard, mouse and clipboard on the Steam Frame
+ FrameBridge types on the Steam Frame with this computer's keyboard, moves the
+ pointer there with its mouse, and shares the clipboard between the two.

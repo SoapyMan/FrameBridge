@@ -16,6 +16,7 @@
 - [Установка](#установка)
 - [Использование](#использование)
 - [Настройки](#настройки)
+- [FrameBridge в Linux](#framebridge-в-linux)
 - [Если что-то не работает](#если-что-то-не-работает)
 - [Удаление](#удаление)
 - [Для разработчиков](#для-разработчиков)
@@ -23,9 +24,9 @@
 
 ## Что нужно
 
-- Windows 10 или 11 (x64) на ПК.
+- Windows 10 или 11 на ПК либо [Linux](#framebridge-в-linux) с systemd; x64.
 - Steam Frame в режиме разработчика, в одной сети с ПК.
-- Установщик FrameBridge со [страницы релизов](https://github.com/SoapyMan/FrameBridge/releases): `FrameBridge-<version>-setup.exe`. В нём есть и всё, что нужно Frame.
+- Установщик FrameBridge со [страницы релизов](https://github.com/SoapyMan/FrameBridge/releases): `FrameBridge-<version>-setup.exe`, а для Linux `.rpm` или `.deb`. В каждом есть и всё, что нужно Frame.
 
 ## Установка
 
@@ -168,6 +169,25 @@ FrameBridge живёт в трее. Его значок, шлем, серый б
 
 **Язык интерфейса.** FrameBridge есть на английском и русском и следует языку Windows, если в «Язык интерфейса» не выбран другой. Строки лежат в `pc/Core/Languages/<tag>.json`: плоский JSON вида ключ → текст. Чтобы добавить язык без пересборки, положите такой файл (например, `de.json`) в `%APPDATA%\FrameBridge\languages` и перезапустите FrameBridge; недостающие ключи показываются по-английски, а файл с именем встроенного языка дополняет и переопределяет его строки.
 
+## FrameBridge в Linux
+
+Есть пакеты для Fedora (`.rpm`) и для Ubuntu и Debian (`.deb`), не старее Ubuntu 24.04. Захват проверен на Fedora с KDE. В папке с пакетом:
+
+```bash
+sudo dnf install ./FrameBridge-<version>-x86_64.rpm    # Fedora
+sudo apt install ./FrameBridge-<version>-amd64.deb     # Ubuntu, Debian
+```
+
+Потом запустите FrameBridge из меню приложений; дальше всё как в разделе [«Установка»](#установка), начиная с шага 3. «Запускать при входе в систему» в настройках добавляет его в автозапуск рабочего стола, а выход из системы его завершает. Чем он отличается от версии для Windows:
+
+- **Горячие клавиши.** `Ctrl+Super+F` включает захват, `Ctrl+Super+M` — «Мышь в VR»: Ctrl+Alt с функциональной клавишей здесь переключает текстовую консоль.
+- **Захват** идёт через системную службу `framebridge-input`, и только она может читать клавиатуры и мыши. Она запускается вместе с FrameBridge и работает только для того, кто сидит за компьютером.
+- **Значок в трее** виден везде, где у рабочего стола есть трей; GNOME нужно расширение AppIndicator. Окнам нужен GTK 3; без него `framebridge --setup` задаёт вопросы в терминале.
+- **Плашка на экране** видна в сеансах X11, а на Wayland — если у рабочего стола есть для неё слои (у KDE есть, у GNOME нет) и установлен gtk-layer-shell; иначе вместо неё приходит уведомление.
+- **Буфер обмена** работает в сеансах X11 и на рабочих столах Wayland, которые разрешают программам за ним следить: KDE разрешает, GNOME — нет.
+- **Язык** берётся из раскладок KDE и переключается теми же клавишами, что и там; с другими рабочими столами у Frame остаётся своя раскладка.
+- **Файлы.** Настройки лежат в `~/.config/FrameBridge/settings.json`, журнал — в `~/.local/share/FrameBridge/framebridge.log`.
+
 ## Если что-то не работает
 
 - **«Найти» ничего не находит.** Должен быть включён режим разработчика, а Frame — не спать и быть в одной сети с ПК (гостевые сети и «изоляция клиентов» их разделяют). Введите IP-адрес вручную.
@@ -180,6 +200,7 @@ FrameBridge живёт в трее. Его значок, шлем, серый б
 ## Удаление
 
 - **ПК:** удалите FrameBridge в установленных приложениях Windows. Сначала он предложит удалить FrameBridge и с Frame: агент, его служба батареи, драйвер SteamVR и ключ этого ПК (`%USERPROFILE%\.ssh\framebridge_rsa`, в том числе из `~/.ssh/authorized_keys` на Frame). Для этого Frame должен быть включён и в режиме разработчика. Потом он спросит, удалить ли и настройки с журналом.
+- **Linux:** `sudo dnf remove framebridge` или `sudo apt remove framebridge` убирает программу и её службу. Настройки, журнал и ключ остаются в вашей домашней папке, а FrameBridge остаётся на Frame; как убрать его там, сказано в следующем пункте.
 - **Только Frame:** откройте AppImage на Frame и выберите «Удалить» или запустите его с `--uninstall`. Из исходников: `ssh steamos@<frame-ip> rm ~/.local/bin/framebridge-agent` и `.\driver\deploy.ps1 -Frame steamos@<frame-ip> -Unregister`.
 
 ## Для разработчиков
@@ -198,7 +219,7 @@ FrameBridge живёт в трее. Его значок, шлем, серый б
   pc/linux-clipboard/  framebridge-clipboard, буфер обмена рабочего стола Linux на коде агента
   pc/Tests/     проверки правил из Core
   packaging/    AppImage для Frame и установщик для ПК (build.ps1 в frame/ и windows/), значки,
-                пункт меню приложений в Linux (linux/)
+                .rpm и .deb (package.sh в linux/)
   tools/        agent_probe.py: проверка агента с ПК, ничего не печатает; trim_font.py: уменьшает шрифт плашек
   docs/         protocol.md (формат обмена), commit_messages.md (правила коммитов)
   third_party/  заголовки OpenVR (BSD), шрифт Roboto (Apache 2.0) и лицензия рантайма AppImage (MIT)
@@ -223,7 +244,7 @@ FrameBridge.exe (трей) ──ssh -T steamos@frame ~/.local/bin/framebridge-a
 
 ### Сборка
 
-[GitHub Actions](https://github.com/SoapyMan/FrameBridge/actions/workflows/build.yml) собирает оба пакета при каждом изменении в `main`: AppImage на ARM-машине, затем установщик с ним внутри. На странице запуска они лежат в «Artifacts», а их SHA-256 — в сводке. Проверки `pc/Core` идут там же, на Linux и Windows; там же собирается версия для Linux.
+[GitHub Actions](https://github.com/SoapyMan/FrameBridge/actions/workflows/build.yml) собирает пакеты при каждом изменении в `main`: AppImage на ARM-машине, затем с ним внутри установщик для Windows и `.rpm` и `.deb` для Linux, которые заодно ставит и удаляет. На странице запуска они лежат в «Artifacts», а их SHA-256 — в сводке. Проверки `pc/Core` идут там же, на Linux и Windows.
 
 Вручную Frame может собрать свои бинарники сам: скрипты копируют исходники во временную папку на нём, собирают с самым низким приоритетом в один поток (чтобы VR не тормозил) и удаляют папку. Нужны PowerShell на ПК и вход на Frame по ключу.
 
@@ -243,7 +264,9 @@ dotnet build .\pc\FrameBridge -c Release
 
 С `-SelfTest` агент создаёт виртуальную клавиатуру, эксклюзивно её захватывает и проверяет, что нажатие доходит; в приложения ничего не печатается. `-Unregister` убирает драйвер обратно. FrameBridge из `dotnet build` нужен .NET 8 Desktop Runtime.
 
-Версия для Linux пока без пакета. У значка в трее то же меню, что и в Windows; он виден везде, где у рабочего стола есть трей, а GNOME нужно расширение AppIndicator. Окнам нужен GTK 3, он есть почти в любом рабочем столе; без него `FrameBridge --setup` задаёт вопросы в терминале. Плашка на экране видна в сеансах X11, а на Wayland — если у рабочего стола есть для неё слои (у KDE есть, у GNOME нет) и установлен gtk-layer-shell (в Fedora `gtk-layer-shell`, в Ubuntu `libgtk-layer-shell0`); иначе вместо неё приходит уведомление. «Запускать при входе в систему» в настройках добавляет FrameBridge в автозапуск рабочего стола. Настройки лежат в `~/.config/FrameBridge/settings.json`. Захват работает (проверен на Fedora с KDE), буфер обмена тоже: в сеансах X11 и на рабочих столах Wayland, которые разрешают программам за ним следить. KDE разрешает, GNOME — нет. Язык берётся из раскладок KDE и переключается теми же клавишами, что и там; с другими рабочими столами у Frame остаётся своя раскладка. Нужны .NET SDK, компилятор, cmake и заголовки: службе — libinput и systemd, их предложит поставить её скрипт, а буферу обмена — xcb и Wayland (в Fedora `libxcb-devel wayland-devel`, в Ubuntu `libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev libwayland-dev`):
+Пакеты для Linux собирает `packaging/linux/package.sh <AppImage для Frame>`, запущенный в Linux; `package-test.sh` рядом с ним ставит пакет, проверяет, всё ли в нём запускается, и удаляет его, для этого лучше взять контейнер. В обоих пакетах есть .NET, и им нужна библиотека C той же версии, что в системе сборки, или новее, поэтому GitHub собирает их в Ubuntu 24.04.
+
+Без пакета, из исходников, на компьютере, где пакет не установлен. Нужны .NET SDK, компилятор, cmake и заголовки: службе — libinput и systemd, их предложит поставить её скрипт, а буферу обмена — xcb и Wayland (в Fedora `libxcb-devel wayland-devel`, в Ubuntu `libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev libwayland-dev`):
 
 ```bash
 ./pc/linux-input/install.sh                        # служба захвата, спросит пароль sudo; --remove её удаляет

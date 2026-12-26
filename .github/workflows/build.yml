@@ -1,7 +1,7 @@
-# Builds both packages from the sources: the Frame's AppImage, then the
-# Windows installer with it inside. Nothing is published: the packages and
-# their SHA-256 are the run's artifacts and summary. Also checks the PC's
-# core on Linux and Windows and builds the version for Linux.
+# Builds the packages from the sources: the Frame's AppImage, then with it
+# inside the Windows installer and the .rpm and .deb for Linux. Nothing is
+# published: the packages and their SHA-256 are the run's artifacts and
+# summary. Also checks the PC's core on Linux and Windows.
 name: Build
 
 on:
@@ -110,4 +110,43 @@ jobs:
           path: |
             dist/*.exe
             dist/*.AppImage
+          if-no-files-found: error
+
+  linux:
+    name: Packages for Linux
+    needs: frame
+    # The packages run on this Ubuntu's libraries and newer ones.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: appimage
+          path: appimage
+      - name: Build the packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends cmake g++ pkg-config libinput-dev libudev-dev libsystemd-dev \
+            libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev libwayland-dev rpm dpkg-dev
+          mkdir dist
+          cd dist
+          JOBS=$(nproc) sh ../packaging/linux/package.sh ../appimage/*.AppImage
+          ls FrameBridge-*.rpm FrameBridge-*.deb
+          { echo '```'; sha256sum *; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install and remove the .deb here
+        run: sudo sh packaging/linux/package-test.sh dist/*.deb
+      - name: Install and remove the .rpm in Fedora
+        run: docker run --rm -v "$PWD:/src:ro" fedora:latest sh -c 'sh /src/packaging/linux/package-test.sh /src/dist/*.rpm'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: FrameBridge-linux
+          path: |
+            dist/*.rpm
+            dist/*.deb
           if-no-files-found: error

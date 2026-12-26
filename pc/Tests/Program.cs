@@ -20,6 +20,7 @@ var tests = new (string Name, Action Run)[]
     ("the tray answers over d-bus", TrayOverBus),
     ("a command runs in whatever terminal there is", Terminals),
     ("autostart names the program as desktops read it", AutostartEntry),
+    ("the interface follows the system's language", SystemLanguage),
     ("the end of the desktop session is seen", DisplayGone),
     ("a copy goes to the frame, its own text doesn't come back", ClipboardEcho),
     ("private copies stay on the pc", ClipboardPrivate),
@@ -294,6 +295,15 @@ static void AutostartEntry()
     Same("Exec=\"/opt/frame bridge/FrameBridge\"", Exec("/opt/frame bridge/FrameBridge"), "a space");
     Same("Exec=\"/a%%b/FrameBridge\"", Exec("/a%b/FrameBridge"), "a percent sign");
     Same("Exec=\"/a\\\\$b/\\\\\"c/\\\\\\\\d\"", Exec("/a$b/\"c/\\d"), "a dollar, a quote and a backslash");
+}
+
+static void SystemLanguage()
+{
+    static string Tag(params string[] set) => Ui.LocaleTag(name => set.FirstOrDefault(one => one.StartsWith(name + "="))?.Split('=')[1]);
+    Same("ru-RU", Tag("LANG=ru_RU.UTF-8"), "the usual form");
+    Same("de", Tag("LANG=en_US.UTF-8", "LC_MESSAGES=de", "LC_ALL="), "messages before the rest, empty is unset");
+    Same("sr-RS", Tag("LC_ALL=sr_RS@latin", "LANG=C"), "a variant");
+    Same("", Tag(), "nothing set");
 }
 
 static void DisplayGone()

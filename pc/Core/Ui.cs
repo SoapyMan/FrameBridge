@@ -21,21 +21,25 @@ static class Ui
         languages_.Select(language => (language.Key, language.Value.GetValueOrDefault("language.name", language.Key)))
                   .OrderBy(language => language.Key != "en").ThenBy(language => language.Item2);
 
-    // The language Windows shows its own interface in, if we have it.
+    // The language the system shows its own interface in, if we have it.
     public static string SystemTag
     {
         get
         {
-            var culture = CultureInfo.CurrentUICulture;
-            if (languages_.ContainsKey(culture.Name))
-            {
-                return culture.Name;
-            }
-            return languages_.ContainsKey(culture.TwoLetterISOLanguageName) ? culture.TwoLetterISOLanguageName : "en";
+            var name = OperatingSystem.IsLinux() ? LocaleTag(Environment.GetEnvironmentVariable) : CultureInfo.CurrentUICulture.Name;
+            var language = name.Split('-')[0];
+            return languages_.ContainsKey(name) ? name : languages_.ContainsKey(language) ? language : "en";
         }
     }
 
-    // `preference`: a language tag, or empty for Windows' own.
+    // "ru-RU" for LANG=ru_RU.UTF-8. Read here, as .NET would need ICU for it.
+    internal static string LocaleTag(Func<string, string?> variable)
+    {
+        var locale = new[] { "LC_ALL", "LC_MESSAGES", "LANG" }.Select(variable).FirstOrDefault(value => value is { Length: > 0 }) ?? "";
+        return locale.Split('.', '@')[0].Replace('_', '-');
+    }
+
+    // `preference`: a language tag, or empty for the system's own.
     public static void Load(string preference)
     {
         if (languages_.Count == 0)

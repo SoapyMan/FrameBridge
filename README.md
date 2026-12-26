@@ -16,6 +16,7 @@ The PC's keyboard, mouse and clipboard for the Steam Frame. Type on the Frame wi
 - [Installation](#installation)
 - [Usage](#usage)
 - [Settings](#settings)
+- [FrameBridge on Linux](#framebridge-on-linux)
 - [If something doesn't work](#if-something-doesnt-work)
 - [Uninstalling](#uninstalling)
 - [For developers](#for-developers)
@@ -23,9 +24,9 @@ The PC's keyboard, mouse and clipboard for the Steam Frame. Type on the Frame wi
 
 ## What you need
 
-- Windows 10 or 11 (x64) on the PC.
+- Windows 10 or 11 on the PC, or [Linux](#framebridge-on-linux) with systemd; x64.
 - A Steam Frame in Developer Mode, on the same network as the PC.
-- The FrameBridge installer from the [releases page](https://github.com/SoapyMan/FrameBridge/releases): `FrameBridge-<version>-setup.exe`. It carries what the Frame needs as well.
+- The FrameBridge installer from the [releases page](https://github.com/SoapyMan/FrameBridge/releases): `FrameBridge-<version>-setup.exe`, or the `.rpm` or `.deb` for Linux. Each carries what the Frame needs as well.
 
 ## Installation
 
@@ -168,6 +169,25 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
 
 **Interface language.** FrameBridge comes in English and Russian and follows Windows unless "Interface language" says otherwise. The strings are in `pc/Core/Languages/<tag>.json`, flat JSON of key → text. To add a language without rebuilding, put such a file (for example `de.json`) into `%APPDATA%\FrameBridge\languages` and restart FrameBridge; missing keys show in English, and a file named after a built-in language adds to and overrides its strings.
 
+## FrameBridge on Linux
+
+The packages are for Fedora (`.rpm`) and for Ubuntu and Debian (`.deb`), no older than Ubuntu 24.04. Capture has been tried on Fedora with KDE. In the folder with the package:
+
+```bash
+sudo dnf install ./FrameBridge-<version>-x86_64.rpm    # Fedora
+sudo apt install ./FrameBridge-<version>-amd64.deb     # Ubuntu, Debian
+```
+
+Then start FrameBridge from the application menu; the rest is as in [Installation](#installation), from step 3. "Start at sign-in" in the settings adds it to the desktop's autostart, and signing out ends it. What differs from Windows:
+
+- **Hotkeys.** `Ctrl+Super+F` captures and `Ctrl+Super+M` is "Mouse in VR": Ctrl+Alt with a function key switches the text console here.
+- **Capture** goes through a system service, `framebridge-input`, which alone may read keyboards and mice. It starts when FrameBridge does, and serves only the user at the computer.
+- **The tray icon** shows wherever the desktop has a tray; GNOME needs the AppIndicator extension. The windows need GTK 3; without it `framebridge --setup` asks its questions in the terminal.
+- **The banner on the screen** shows in X11 sessions, and on Wayland where the desktop has layers for it (KDE does, GNOME doesn't) and gtk-layer-shell is installed; elsewhere a notification takes its place.
+- **The clipboard** works in X11 sessions and on Wayland desktops that let programs watch it: KDE does, GNOME doesn't.
+- **Languages** follow KDE's layouts and its keys for switching them; on other desktops the Frame keeps its own layout.
+- **Files.** The settings are in `~/.config/FrameBridge/settings.json`, the log in `~/.local/share/FrameBridge/framebridge.log`.
+
 ## If something doesn't work
 
 - **"Find" finds nothing.** Developer Mode must be on, and the Frame awake and on the same network as the PC (guest networks and "client isolation" keep them apart). Type the IP address by hand.
@@ -180,6 +200,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
 ## Uninstalling
 
 - **PC:** remove FrameBridge in Windows' installed apps. It first offers to remove FrameBridge from the Frame too: the agent, its battery service, the SteamVR driver and this PC's key (`%USERPROFILE%\.ssh\framebridge_rsa`, also from the Frame's `~/.ssh/authorized_keys`). For that the Frame must be on and in Developer Mode. Then it asks whether to delete the settings and the log.
+- **Linux:** `sudo dnf remove framebridge` or `sudo apt remove framebridge` takes away the program and its service. The settings, the log and the key stay in your home folder, and FrameBridge stays on the Frame; the next point says how to remove it there.
 - **Frame alone:** open the AppImage on the Frame and choose "Remove", or run it with `--uninstall`. From the source tree: `ssh steamos@<frame-ip> rm ~/.local/bin/framebridge-agent` and `.\driver\deploy.ps1 -Frame steamos@<frame-ip> -Unregister`.
 
 ## For developers
@@ -198,7 +219,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
   pc/linux-clipboard/  framebridge-clipboard, the clipboard of a Linux desktop, with the agent's code
   pc/Tests/     checks of the core's rules
   packaging/    the Frame's AppImage and the PC's installer (build.ps1 in frame/ and windows/), icons,
-                the application menu's entry on Linux (linux/)
+                the .rpm and .deb (package.sh in linux/)
   tools/        agent_probe.py: checks the agent from the PC, types nothing; trim_font.py: makes the banners' font smaller
   docs/         protocol.md (wire format), commit_messages.md (commit rules)
   third_party/  OpenVR headers (BSD), the Roboto font (Apache 2.0) and the AppImage runtime's license (MIT)
@@ -223,7 +244,7 @@ FrameBridge.exe (tray) ──ssh -T steamos@frame ~/.local/bin/framebridge-agent
 
 ### Building
 
-[GitHub Actions](https://github.com/SoapyMan/FrameBridge/actions/workflows/build.yml) builds both packages for every change on `main`: the AppImage on an ARM machine, then the installer with it inside. A run's page has them under "Artifacts", with their SHA-256 in the summary. The checks of `pc/Core` run there on Linux and Windows, and the Linux version is built.
+[GitHub Actions](https://github.com/SoapyMan/FrameBridge/actions/workflows/build.yml) builds the packages for every change on `main`: the AppImage on an ARM machine, then with it inside the Windows installer and the `.rpm` and `.deb` for Linux, which it also installs and removes. A run's page has them under "Artifacts", with their SHA-256 in the summary. The checks of `pc/Core` run there on Linux and Windows.
 
 By hand, the Frame can build its own binaries: the scripts copy the sources to a temporary folder there, build at idle priority with one job (so VR keeps running smoothly) and remove the folder. They need PowerShell on the PC and key login to the Frame.
 
@@ -243,7 +264,9 @@ dotnet build .\pc\FrameBridge -c Release
 
 `-SelfTest` makes the agent create a virtual keyboard, grab it exclusively and check that a key press arrives; nothing is typed into applications. `-Unregister` takes the driver away again. A FrameBridge from `dotnet build` needs the .NET 8 Desktop Runtime.
 
-The Linux version isn't packaged yet. Its tray icon has the same menu as on Windows, and shows wherever the desktop has a tray; GNOME needs the AppIndicator extension. The windows need GTK 3, which most desktops have; without it `FrameBridge --setup` asks its questions in the terminal. The banner on the screen shows in X11 sessions, and on Wayland where the desktop has layers for it (KDE does, GNOME doesn't) and gtk-layer-shell is installed (on Fedora `gtk-layer-shell`, on Ubuntu `libgtk-layer-shell0`); elsewhere a notification takes its place. "Start at sign-in" in the settings adds FrameBridge to the desktop's autostart. The settings are in `~/.config/FrameBridge/settings.json`. Capture works (tried on Fedora with KDE), and so does the clipboard, in X11 sessions and on Wayland desktops that let programs watch it: KDE does, GNOME doesn't. Languages follow KDE's layouts and its keys for switching them; on other desktops the Frame keeps its own layout. It needs the .NET SDK, a compiler, cmake and headers: those of libinput and systemd for the service, whose script offers to install them, and those of xcb and Wayland for the clipboard (on Fedora `libxcb-devel wayland-devel`, on Ubuntu `libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev libwayland-dev`):
+The Linux packages come from `packaging/linux/package.sh <the Frame's AppImage>`, run on Linux; `package-test.sh` beside it installs a package, looks whether everything in it runs and removes it, which is best done in a container. Both packages carry .NET and need the C library of the system they were built on or a newer one, so GitHub builds them on Ubuntu 24.04.
+
+Without a package, from the sources, on a computer where the package isn't installed. It needs the .NET SDK, a compiler, cmake and headers: those of libinput and systemd for the service, whose script offers to install them, and those of xcb and Wayland for the clipboard (on Fedora `libxcb-devel wayland-devel`, on Ubuntu `libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev libwayland-dev`):
 
 ```bash
 ./pc/linux-input/install.sh                        # the capture service, asks for the sudo password; --remove takes it away
