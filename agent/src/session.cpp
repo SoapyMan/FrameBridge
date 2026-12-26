@@ -297,7 +297,7 @@ bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_
         if (keyboard_) {
             const int width = length >= 4 ? fbr_get_u16(payload) : 0;
             const int height = length >= 4 ? fbr_get_u16(payload + 2) : 0;
-            if (width > 0 && height > 0 && length == 4u + 4u * static_cast<std::uint32_t>(width) * height) {
+            if (width > 0 && height > 0 && length == 4 + std::uint64_t{4} * width * height) {
                 keyboard_->set_banner(width, height, std::vector<unsigned char>(payload + 4, payload + length));
             } else {
                 keyboard_->set_banner(0, 0, {}); // empty, or not a picture: hidden

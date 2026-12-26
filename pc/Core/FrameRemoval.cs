@@ -36,6 +36,7 @@ static class FrameRemoval
         {
             arguments.AddRange(new[] { "-i", key });
         }
+        arguments.Add("--");
         arguments.Add($"{settings.User}@{host}");
         // The key travels quoted inside the command: it is base64 and a
         // comment we wrote, with no quote in it.

@@ -301,7 +301,7 @@ sealed class FrameSetup : IDisposable
         await view_.RunInConsoleAsync(settings_.SshPath, settings_.HostKeyOptions().Concat(new[]
         {
             "-o", "PubkeyAuthentication=no", "-o", "ConnectTimeout=10",
-            "-p", settings_.Port.ToString(), $"{settings_.User}@{settings_.Host}", command,
+            "-p", settings_.Port.ToString(), "--", $"{settings_.User}@{settings_.Host}", command,
         }));
         await CheckAsync();
         if (loginOk_)
@@ -367,6 +367,7 @@ sealed class FrameSetup : IDisposable
         var copy = new List<string> { "-q", "-o", "BatchMode=yes", "-P", settings_.Port.ToString() };
         copy.AddRange(settings_.HostKeyOptions());
         AddIdentity(copy);
+        copy.Add("--");
         copy.Add(package);
         copy.Add($"{settings_.User}@{settings_.Host}:{remote}");
         if (await RunAsync(Tool("scp"), copy, quiet: false) != 0)
@@ -541,6 +542,7 @@ sealed class FrameSetup : IDisposable
         };
         arguments.AddRange(settings_.HostKeyOptions());
         AddIdentity(arguments);
+        arguments.Add("--");
         arguments.Add($"{settings_.User}@{settings_.Host}");
         arguments.Add(command);
         return arguments;

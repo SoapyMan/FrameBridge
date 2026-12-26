@@ -86,8 +86,10 @@ template <std::size_t N> bool bit(const unsigned char (&bits)[N], int number) {
 
 class Service {
   public:
-    // `only`: for the tests, the one device used, and the user isn't checked.
-    Service(int listener, int uinput, std::string only) : listener_(listener), only_(std::move(only)), uinput_(uinput) {
+    // `only`: for the tests, the one device used; `refuse` then stands for
+    // the check of the user.
+    Service(int listener, int uinput, std::string only, bool refuse)
+        : listener_(listener), only_(std::move(only)), refuse_(refuse), uinput_(uinput) {
         static const libinput_interface interface{
             [](const char* path, int flags, void* data) { return static_cast<Service*>(data)->open(path, flags); },
             [](int fd, void* data) {
@@ -126,6 +128,7 @@ class Service {
 
     int listener_;
     std::string only_;
+    bool refuse_{};
     udev* udev_{};
     libinput* input_{};
     bool assigned_{};
@@ -193,9 +196,19 @@ void Service::accept_client() {
     }
     ucred peer{};
     socklen_t size = sizeof peer;
-    if (client_ >= 0 || ::getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &size) != 0) {
-        ::close(fd); // one at a time
+    if (::getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &size) != 0) {
+        ::close(fd);
         return;
+    }
+    if (client_ >= 0) {
+        // One at a time, but another user's program, left running or not,
+        // doesn't keep out that of the one at the computer.
+        uid_t user{};
+        if (peer.uid == user_ || sd_seat_get_active("seat0", nullptr, &user) < 0 || user != peer.uid) {
+            ::close(fd);
+            return;
+        }
+        drop_client();
     }
     client_ = fd;
     user_ = peer.uid;
@@ -216,7 +229,8 @@ void Service::drop_client() {
 }
 
 void Service::read_client() {
-    for (;;) {
+    // Not without end: a program that floods us mustn't keep us from tick().
+    for (int i = 0; i < 64; ++i) {
         fbi_message message{};
         const auto size = ::recv(client_, &message, sizeof message, MSG_DONTWAIT);
         if (size < 0 && (errno == EAGAIN || errno == EINTR)) {
@@ -269,7 +283,7 @@ void Service::on_message(const fbi_message& message) {
 // Whether the client's user is the one at the computer, with the screen open.
 bool Service::allowed() {
     if (!only_.empty()) {
-        return true;
+        return !refuse_;
     }
     char* session = nullptr;
     uid_t user{};
@@ -387,20 +401,22 @@ void Service::tick() {
         }
     }
     if (wanted_ && !captured_) {
-        if (now - checked_ > milliseconds(500) || now < checked_) {
-            checked_ = now;
-            if (!allowed()) {
-                wanted_ = 0;
-                send(FBI_CAPTURED, 0, FBI_LOCKED);
-            }
-        }
-        if (wanted_ && now - heard_ > milliseconds(FBI_SILENCE_MS)) {
+        if (now - heard_ > milliseconds(FBI_SILENCE_MS)) {
             wanted_ = 0;
-        }
-        if (wanted_) {
+            enable_pointers(false);
+        } else {
             enable_pointers(wanted_ & FBI_POINTER);
             if (!held()) {
-                begin();
+                // Each time anew, right before: an answer from a moment ago
+                // would let a refused program in when it asks again at once.
+                checked_ = now;
+                if (allowed()) {
+                    begin();
+                } else {
+                    wanted_ = 0;
+                    enable_pointers(false);
+                    send(FBI_CAPTURED, 0, FBI_LOCKED);
+                }
             }
         }
     }
@@ -435,6 +451,9 @@ void Service::on_key(int code, bool down, bool ours) {
         int held = 0;
         for (const int other : modifiers_) {
             held |= modifier(other);
+        }
+        if (held == FBI_ALT && modifiers_.contains(KEY_RIGHTALT)) {
+            return; // AltGr: letters and signs in many languages, so it is typing
         }
         if (watched_.contains({held, code}) && allowed()) {
             send(FBI_HOTKEY, held, code);
@@ -584,11 +603,11 @@ int Service::run() {
 } // namespace
 
 int main(int argc, char** argv) {
-    // --test <socket> <device>: serves on a socket of its own, with that
-    // device only. Needs the rights to it, so it gives nobody any.
+    // --test <socket> <device> [refuse]: serves on a socket of its own, with
+    // that device only, and refuses to capture it if told so. Needs the rights to it, so it gives nobody any.
     std::string only;
     int listener = -1, uinput = -1;
-    if (argc == 4 && std::strcmp(argv[1], "--test") == 0) {
+    if (argc >= 4 && std::strcmp(argv[1], "--test") == 0) {
         only = argv[3];
         sockaddr_un address{};
         address.sun_family = AF_UNIX;
@@ -612,7 +631,7 @@ int main(int argc, char** argv) {
         return 64;
     }
     try {
-        return Service(listener, uinput, only).run();
+        return Service(listener, uinput, only, argc == 5).run();
     } catch (const std::exception& error) {
         std::cerr << "framebridge-input: " << error.what() << '\n';
         return 1;

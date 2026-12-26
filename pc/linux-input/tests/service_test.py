@@ -17,7 +17,7 @@ EVIOCGRAB = 0x40044590
 class Room:
     """A device, the service and a program connected to it."""
 
-    def __init__(self, program):
+    def __init__(self, program, *options):
         self.name = f"framebridge-input-test-{os.getpid()}-{time.monotonic_ns()}"
         self.uinput = os.open("/dev/uinput", os.O_WRONLY)
         for kind in (0, 1, 2):
@@ -33,7 +33,7 @@ class Room:
         time.sleep(0.6)  # udev
         self.node = next(p for p in glob.glob("/dev/input/event*")
                          if open(f"/sys/class/input/{os.path.basename(p)}/device/name").read().strip() == self.name)
-        self.service = subprocess.Popen([program, "--test", path, self.name])
+        self.service = subprocess.Popen([program, "--test", path, self.name, *options])
         while not os.path.exists(path):
             time.sleep(0.01)
         self.path = path
@@ -202,6 +202,13 @@ def service_dies(room):
     same(True, room.free())
 
 
+def refused(room):
+    for _ in range(5):  # nor when it asks again at once
+        room.say(CAPTURE, 3)
+        same((CAPTURED, 0, 1), room.next())
+        same(True, room.free())
+
+
 def one_program(room):
     second = room.connect()
     same(b"", second.recv(16))
@@ -211,14 +218,14 @@ def one_program(room):
 def main(program):
     failed = 0
     if len(sys.argv) > 2:  # one test, in a process of its own
-        room = Room(program)
+        room = Room(program, *(["refuse"] if sys.argv[2] == "refused" else []))
         try:
             globals()[sys.argv[2]](room)
         finally:
             room.close()
         return 0
     tests = [nothing_before_capture, hotkey, everything_while_capturing, waits_for_release, releases_at_end,
-             silence, program_ends, service_dies, one_program]
+             silence, program_ends, service_dies, refused, one_program]
     runs = [subprocess.Popen([sys.executable, __file__, program, test.__name__], stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True) for test in tests]
     for test, run in zip(tests, runs):

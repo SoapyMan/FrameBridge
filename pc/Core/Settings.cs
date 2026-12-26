@@ -153,8 +153,13 @@ sealed class Settings
     // seen for the first time only; a changed key still fails.
     public List<string> HostKeyOptions()
     {
-        var options = new List<string> { "-o", "StrictHostKeyChecking=accept-new" };
-        if (FrameName.Length > 0)
+        var options = new List<string>
+        {
+            "-o", "StrictHostKeyChecking=accept-new",
+            // The Frame gets nothing of this PC's, whatever ~/.ssh/config says.
+            "-o", "ForwardAgent=no", "-o", "ForwardX11=no",
+        };
+        if (FrameDiscovery.IsName(FrameName))
         {
             options.AddRange(new[] { "-o", "HostKeyAlias=framebridge-" + FrameName, "-o", "CheckHostIP=no" });
         }

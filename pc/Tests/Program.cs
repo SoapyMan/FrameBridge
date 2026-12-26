@@ -17,6 +17,7 @@ var tests = new (string Name, Action Run)[]
     ("banners are drawn, with every character of theirs", Banners),
     ("a copy goes to the frame, its own text doesn't come back", ClipboardEcho),
     ("private copies stay on the pc", ClipboardPrivate),
+    ("a frame on the network can't name itself into ssh's arguments", NetworkNames),
     ("waiting mouse moves are joined, keys keep their order", Batches),
 };
 var failed = 0;
@@ -41,6 +42,40 @@ static void Same<T>(T expected, T got, string what)
     {
         throw new Exception($"{what}: expected {expected}, got {got}");
     }
+}
+
+static void NetworkNames()
+{
+    Same("steamframe", FrameDiscovery.Instance(Announcement("steamframe")), "a frame's name");
+    foreach (var name in new[] { "a\\\" -oProxyCommand=x \\\"", "-oProxyCommand=x", "a b", "a\nb", "a\"b" })
+    {
+        Same(null, FrameDiscovery.Instance(Announcement(name)), "the name " + name);
+        Same(false, FrameDiscovery.IsUser(name), "the user " + name);
+        var settings = new Settings { FrameName = name };
+        Same(false, settings.HostKeyOptions().Any(option => option.Contains(name)), "saved, the name " + name);
+    }
+    Same(true, FrameDiscovery.IsUser("steamos"), "the user steamos");
+    var whole = Announcement("steamframe");
+    for (var length = 0; length < whole.Length; ++length)
+    {
+        FrameDiscovery.Instance(whole.AsSpan(0, length)); // cut short, it doesn't throw
+    }
+    for (var at = 0; at < whole.Length; ++at)
+    {
+        var broken = whole.ToArray();
+        broken[at] = 0xBF;
+        FrameDiscovery.Instance(broken);
+    }
+}
+
+// An mDNS answer of the devkit service by that name.
+static byte[] Announcement(string name)
+{
+    static IEnumerable<byte> Label(string text) => System.Text.Encoding.UTF8.GetBytes(text).Prepend((byte)System.Text.Encoding.UTF8.GetByteCount(text));
+    var service = new[] { "_steamos-devkit", "_tcp", "local" }.SelectMany(Label).Append((byte)0).ToArray();
+    var target = Label(name).Concat(service).ToArray();
+    return new byte[] { 0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0 }.Concat(service)
+        .Concat(new byte[] { 0, 12, 0, 1, 0, 0, 0, 120, 0, (byte)target.Length }).Concat(target).ToArray();
 }
 
 static void KeyOwnership()

@@ -22,7 +22,16 @@ static class FrameDiscovery
     public const int DevkitPort = 32000;
     const string Service = "_steamos-devkit._tcp.local";
     static readonly IPAddress Group = IPAddress.Parse("224.0.0.251");
-    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
+    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60), MaxResponseContentBufferSize = 64 * 1024 };
+
+    // Anyone on the network can answer as a Frame, and these become arguments
+    // of ssh: nothing but what a host and a user can really be called.
+    public static bool IsName(string name) =>
+        name.Length is > 0 and <= 253 && char.IsAsciiLetterOrDigit(name[0]) &&
+        name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
+    public static bool IsUser(string name) =>
+        name.Length is > 0 and <= 32 && (char.IsAsciiLetterOrDigit(name[0]) || name[0] == '_') &&
+        name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
 
     public sealed record Found(string Name, string Address);
 
@@ -101,7 +110,7 @@ static class FrameDiscovery
     }
 
     // The instance ("frame") of a PTR answer for the service, if the packet has one.
-    static string? Instance(ReadOnlySpan<byte> packet)
+    internal static string? Instance(ReadOnlySpan<byte> packet)
     {
         try
         {
@@ -130,14 +139,16 @@ static class FrameDiscovery
                     var suffix = "." + Service;
                     if (target.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                     {
-                        return target[..^suffix.Length];
+                        var name = target[..^suffix.Length];
+                        return IsName(name) ? name : null;
                     }
                 }
                 at += size;
             }
         }
-        catch (IndexOutOfRangeException)
+        catch (Exception error) when (error is IndexOutOfRangeException or ArgumentOutOfRangeException)
         {
+            // Cut short or made up.
         }
         return null;
     }
@@ -187,9 +198,9 @@ static class FrameDiscovery
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             var text = await Http.GetStringAsync(Url(host, "/properties.json"), timeout.Token);
             using var json = JsonDocument.Parse(text);
-            return json.RootElement.TryGetProperty("login", out var login) ? login.GetString() ?? "" : "";
+            return json.RootElement.TryGetProperty("login", out var login) && login.GetString() is { } user && IsUser(user) ? user : "";
         }
-        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
         {
             return null;
         }

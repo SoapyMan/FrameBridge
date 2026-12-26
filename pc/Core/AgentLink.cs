@@ -116,11 +116,6 @@ sealed class AgentLink : IDisposable
         }
     }
 
-    static string Quote(string argument) =>
-        argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0
-            ? argument
-            : "\"" + argument.Replace("\"", "\\\"") + "\"";
-
     // The address to try: where the named Frame answers now, or the saved
     // one when it isn't heard (Developer Mode off, another network, asleep).
     public static string Locate(Settings settings)
@@ -160,9 +155,10 @@ sealed class AgentLink : IDisposable
             arguments.Add("-i");
             arguments.Add(settings.IdentityFile);
         }
+        arguments.Add("--"); // what follows is no option, whatever it looks like
         arguments.Add($"{settings.User}@{host}");
         arguments.Add(settings.AgentCommand);
-        var info = new ProcessStartInfo(settings.SshPath, string.Join(' ', arguments.Select(Quote)))
+        var info = new ProcessStartInfo(settings.SshPath)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -171,6 +167,10 @@ sealed class AgentLink : IDisposable
             RedirectStandardError = true,
             StandardErrorEncoding = Encoding.UTF8,
         };
+        foreach (var argument in arguments)
+        {
+            info.ArgumentList.Add(argument);
+        }
         using var process = Process.Start(info) ?? throw new InvalidOperationException("ssh did not start");
         process_ = process;
         var refused = false;
