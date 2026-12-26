@@ -15,6 +15,10 @@ readonly record struct Hotkey(bool Ctrl, bool Alt, bool Shift, bool Win, int Vk)
         Shift == (held.Contains(LShift) || held.Contains(RShift)) &&
         Win == (held.Contains(LWin) || held.Contains(RWin));
 
+    // On Linux Ctrl+Alt+F1…F12 shows another text console: the desktop, and
+    // with it capture, is gone until Ctrl+Alt with its own number.
+    public bool SwitchesConsole => Ctrl && Alt && Vk is >= 0x70 and <= 0x7B;
+
     // `keyCode`: the platform's IPlatform.KeyCode.
     public static Hotkey Parse(string text, Func<string, int> keyCode)
     {

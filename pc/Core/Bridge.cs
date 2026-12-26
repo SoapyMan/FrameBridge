@@ -65,6 +65,7 @@ sealed class Bridge : ISettingsActions, IDisposable
         keys_.MouseVrHotkeyPressed += () => SetMouseInVr(!settings_.MouseInVr);
         keys_.ScreenshotPressed += TakeScreenshot;
         keys_.LanguageSwitched += NextLayout;
+        keys_.CaptureLost += OnCaptureLost;
 
         clipboardPort_ = platform_.OpenClipboard();
         clipboard_ = new ClipboardSync(clipboardPort_, text => link_.Send(Protocol.ClipboardFrame(++clipboardSeq_, text)))
@@ -205,8 +206,8 @@ sealed class Bridge : ISettingsActions, IDisposable
         }
         catch (Exception error) when (error is FormatException or ArgumentException)
         {
-            Log.Write("bad CaptureHotkey, using Ctrl+Alt+F12: " + error.Message);
-            return Hotkey.Parse("Ctrl+Alt+F12", platform_.KeyCode);
+            Log.Write($"bad CaptureHotkey, using {Settings.DefaultCaptureHotkey}: {error.Message}");
+            return Hotkey.Parse(Settings.DefaultCaptureHotkey, platform_.KeyCode);
         }
     }
 
@@ -527,9 +528,15 @@ sealed class Bridge : ISettingsActions, IDisposable
         }));
         // "20% or less": the Frame can't write the number of the moment.
         var low = shell_.RenderForVr(Ui.T("battery.vr", battery_.LowPercent), Ui.T("battery.low.detail"), false);
-        link_.Send(Protocol.BatteryBannerFrame(1, low));
+        if (low != null)
+        {
+            link_.Send(Protocol.BatteryBannerFrame(1, low));
+        }
         var veryLow = shell_.RenderForVr(Ui.T("battery.vr", battery_.VeryLowPercent), Ui.T("battery.very_low.detail"), false);
-        link_.Send(Protocol.BatteryBannerFrame(2, veryLow));
+        if (veryLow != null)
+        {
+            link_.Send(Protocol.BatteryBannerFrame(2, veryLow));
+        }
     }
 
     // Not at every step of the slider.
@@ -700,8 +707,12 @@ sealed class Bridge : ISettingsActions, IDisposable
         ShowVrBanner(shell_.RenderForVr(title, detail, false));
     }
 
-    void ShowVrBanner(RgbaImage picture)
+    void ShowVrBanner(RgbaImage? picture)
     {
+        if (picture == null)
+        {
+            return;
+        }
         link_.Send(Protocol.BannerFrame(picture));
         vrHide_.Stop();
         vrHide_.Start();
@@ -811,6 +822,15 @@ sealed class Bridge : ISettingsActions, IDisposable
         if (settings_.VrBanner)
         {
             ShowVrBanner(shell_.RenderForVr(title, detail, false));
+        }
+    }
+
+    void OnCaptureLost(string reason)
+    {
+        if (keys_.Capturing)
+        {
+            SetCapture(false);
+            shell_.Notify("FrameBridge", Ui.T(reason), 5000, warning: true);
         }
     }
 

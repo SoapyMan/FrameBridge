@@ -79,8 +79,9 @@ interface IShell
     // Something shown may have changed: the icon, the menu, open settings.
     void Update();
     void Notify(string title, string text, int milliseconds, bool warning);
-    // `calm`: a passing message, not capture or a warning.
-    RgbaImage RenderForVr(string title, string detail, bool calm);
+    // `calm`: a passing message, not capture or a warning. Null when the
+    // program can't draw: the headset then shows nothing.
+    RgbaImage? RenderForVr(string title, string detail, bool calm);
     void OpenSetup();
     // Asks with the text of this key whether to open the setup. False when it
     // is open already, and nothing was asked.

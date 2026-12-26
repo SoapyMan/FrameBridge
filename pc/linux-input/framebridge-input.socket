@@ -1,0 +1,10 @@
+[Unit]
+Description=FrameBridge asks for keyboard and mouse here
+
+[Socket]
+ListenSequentialPacket=/run/framebridge-input.sock
+# Anyone may knock: the service itself serves only the user at the computer.
+SocketMode=0666
+
+[Install]
+WantedBy=sockets.target

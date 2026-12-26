@@ -193,6 +193,8 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
   driver/       SteamVR driver for the Frame: the virtual keyboard and mouse, and the mouse laser
   pc/Core/      the PC side without the system: ssh link, capture rules, settings, setup, languages
   pc/FrameBridge/  the rest for Windows: hooks, clipboard, layouts, tray and windows
+  pc/FrameBridge.Linux/  the rest for Linux, still in the works: capture only, in a terminal
+  pc/linux-input/  framebridge-input, the system service that captures input on Linux
   pc/Tests/     checks of the core's rules
   packaging/    the Frame's AppImage and the PC's installer (build.ps1 in frame/ and windows/), icons
   tools/        agent_probe.py: checks the agent from the PC, types nothing
@@ -213,12 +215,13 @@ FrameBridge.exe (tray) ──ssh -T steamos@frame ~/.local/bin/framebridge-agent
 - **The laser** is a SteamVR controller with the treadmill role, so the real controllers keep both hands. Its own input profile binds trigger, b and x to clicks, the joystick to scrolling, system to the dashboard, and `a` only to taking the dashboard pointer. When the dashboard closes in the middle of a drag, SteamVR loses its pointer and ignores that request; the driver then connects an invisible helper controller for two seconds, which frees the pointer.
 - **Interfaces.** Keys go through `KeySink` (`agent/src/key_sink.hpp`), the mouse through `MouseSink` (`agent/src/mouse_sink.hpp`; the protocol carries relative motion, so the receiver decides what it moves) and the clipboard through `Clipboard` (`agent/src/clipboard.hpp`; X11 for Gamescope's displays, ext-data-control for the Desktop). Another keyboard can speak the protocol directly with `protocol/framebridge_protocol.{h,c}`.
 - **The PC side is split.** `pc/Core` knows no operating system: it reaches hooks, clipboard and layouts through `IPlatform`, and the tray and windows through `IShell` (`pc/Core/Platform.cs`). `Bridge` starts and ends capture, `KeyRouter` decides which side gets each key.
+- **Input on Linux.** The desktops' own way to capture input starts only at a screen edge, not at the press of a key, and a program that may read input devices sees every password typed. So `framebridge-input` alone may read them, as a user of its own. FrameBridge learns from it when its hotkeys are pressed, and everything else only while capturing, when the desktop gets none of it. The service works for the user at the computer with the screen unlocked, and gives keyboard and mouse back when FrameBridge ends or falls silent. `pc/linux-input/input_protocol.h` has the messages.
 - **OpenVR** is loaded at run time from SteamVR (`VrKeyboard`, `agent/src/vr_keyboard.{hpp,cpp}`), so the agent runs without SteamVR and never starts it.
 - **Setup** (`pc/Core/FrameSetup.cs`, `FrameDiscovery.cs`) finds Frames through Valve's devkit service (`_steamos-devkit._tcp` over mDNS) and pairs through its `/register` on port 32000.
 
 ### Building
 
-[GitHub Actions](https://github.com/SoapyMan/FrameBridge/actions/workflows/build.yml) builds both packages for every change on `main`: the AppImage on an ARM machine, then the installer with it inside. A run's page has them under "Artifacts", with their SHA-256 in the summary. The checks of `pc/Core` run there on Linux and Windows.
+[GitHub Actions](https://github.com/SoapyMan/FrameBridge/actions/workflows/build.yml) builds both packages for every change on `main`: the AppImage on an ARM machine, then the installer with it inside. A run's page has them under "Artifacts", with their SHA-256 in the summary. The checks of `pc/Core` run there on Linux and Windows, and the Linux version is built.
 
 By hand, the Frame can build its own binaries: the scripts copy the sources to a temporary folder there, build at idle priority with one job (so VR keeps running smoothly) and remove the folder. They need PowerShell on the PC and key login to the Frame.
 
@@ -237,6 +240,15 @@ dotnet build .\pc\FrameBridge -c Release
 ```
 
 `-SelfTest` makes the agent create a virtual keyboard, grab it exclusively and check that a key press arrives; nothing is typed into applications. `-Unregister` takes the driver away again. A FrameBridge from `dotnet build` needs the .NET 8 Desktop Runtime.
+
+The Linux version isn't packaged yet and has no tray, windows, clipboard or languages; capture works (tried on Fedora with KDE). It needs the .NET SDK, and the service a compiler, cmake and the headers of libinput and systemd, which its script offers to install:
+
+```bash
+./pc/linux-input/install.sh                        # the capture service, asks for the sudo password; --remove takes it away
+dotnet build pc/FrameBridge.Linux -c Release -o ~/framebridge
+~/framebridge/FrameBridge --setup                  # once: find the Frame and connect to it
+~/framebridge/FrameBridge                          # Ctrl+Super+F captures, Ctrl+Super+M is "Mouse in VR"
+```
 
 ### Checking without typing
 

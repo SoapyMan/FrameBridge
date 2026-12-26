@@ -36,6 +36,12 @@
   "status.keyboard_open": "Frame keyboard open",
   "status.language": "language {0}",
   "tip.capturing": "FrameBridge: the keyboard types on the Frame",
+  "console.away": "The Frame doesn't get your keys",
+  "console.away.detail": "It switched to another text console. Press Ctrl+Alt+F{0} while capturing to come back.",
+  "capture.no_service": "Can't capture: the framebridge-input service isn't running.",
+  "capture.locked": "Capture ended: the screen is locked or another user is at the computer.",
+  "capture.no_device": "Can't capture: no keyboard or mouse found.",
+  "capture.failed": "Capture ended by the framebridge-input service.",
   "banner.keyboard": "⌨  The keyboard types on the Frame",
   "banner.keyboard_mouse": "⌨  Keyboard and mouse control the Frame",
   "banner.keyboard.detail": "{0} gives it back to the PC",
@@ -168,7 +174,5 @@
   "battery.weak_charger": "The Frame is losing charge on the cable: {0}%",
   "battery.weak_charger.detail": "This port or charger gives less power than the Frame uses.",
   "battery.left_awake": "The Frame is off your head but awake: {0}%",
-  "battery.left_awake.detail": "Press its power button to put it to sleep, or connect the charger.",
-  "console.away": "The Frame doesn't get your keys",
-  "console.away.detail": "It switched to another text console. Press Ctrl+Alt+F{0} while capturing to come back."
+  "battery.left_awake.detail": "Press its power button to put it to sleep, or connect the charger."
 }

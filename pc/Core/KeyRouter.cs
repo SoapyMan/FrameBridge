@@ -71,11 +71,43 @@ sealed class KeyRouter
         {
             hotkey_ = hotkey;
         }
+        Changed?.Invoke();
     }
 
     // The settings window records a new hotkey: the current ones pass
     // through as ordinary keys meanwhile.
-    public bool HotkeysPaused { get; set; }
+    volatile bool hotkeysPaused_;
+    public bool HotkeysPaused
+    {
+        get => hotkeysPaused_;
+        set
+        {
+            hotkeysPaused_ = value;
+            Changed?.Invoke();
+        }
+    }
+
+    // Capturing or the hotkeys changed: for a platform that shows us only
+    // the keys we asked for. Raised on the thread that changed them.
+    public event Action? Changed;
+    public IReadOnlyList<Hotkey> Hotkeys
+    {
+        get
+        {
+            lock (gate_)
+            {
+                return hotkeysPaused_ ? Array.Empty<Hotkey>()
+                       : mouseVrHotkey_ is { } mouseVr ? new[] { hotkey_, mouseVr }
+                                                       : new[] { hotkey_ };
+            }
+        }
+    }
+
+    // The platform can't capture any more, or never could: `reason` is a key
+    // of the interface's words. Any thread; the event comes on the UI's.
+    public event Action<string>? CaptureLost;
+    public void LoseCapture(string reason) => ui_.Post(_ => CaptureLost?.Invoke(reason), null);
+
     // Null: no such hotkey.
     public void SetMouseVrHotkey(Hotkey? hotkey)
     {
@@ -83,6 +115,7 @@ sealed class KeyRouter
         {
             mouseVrHotkey_ = hotkey;
         }
+        Changed?.Invoke();
     }
 
     // A hotkey works with capture on or off and never reaches either side:
@@ -116,6 +149,7 @@ sealed class KeyRouter
             capturing_ = on;
             pairArmed_ = false;
         }
+        Changed?.Invoke();
     }
 
     bool Held(params int[] vks) => vks.Any(modifiers_.Contains);

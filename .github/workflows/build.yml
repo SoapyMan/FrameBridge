@@ -1,7 +1,7 @@
 # Builds both packages from the sources: the Frame's AppImage, then the
 # Windows installer with it inside. Nothing is published: the packages and
 # their SHA-256 are the run's artifacts and summary. Also checks the PC's
-# core on Linux and Windows.
+# core on Linux and Windows and builds the version for Linux.
 name: Build
 
 on:
@@ -37,6 +37,14 @@ jobs:
           dotnet-version: 8.0.x
       - name: Check the core's rules
         run: dotnet run --project pc/Tests
+      - name: Build the version for Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends cmake g++ pkg-config libinput-dev libudev-dev libsystemd-dev
+          cmake -S pc/linux-input -B build/linux-input -DCMAKE_CXX_FLAGS=-Werror
+          cmake --build build/linux-input
+          dotnet build pc/FrameBridge.Linux -c Release -warnaserror
 
   frame:
     name: AppImage for the Frame

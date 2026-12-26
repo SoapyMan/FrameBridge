@@ -36,6 +36,12 @@
   "status.keyboard_open": "клавиатура Frame открыта",
   "status.language": "язык {0}",
   "tip.capturing": "FrameBridge: клавиатура печатает во Frame",
+  "console.away": "Клавиши не доходят до Frame",
+  "console.away.detail": "Он переключился на другую текстовую консоль. Чтобы вернуться, нажмите Ctrl+Alt+F{0} во время захвата.",
+  "capture.no_service": "Захват невозможен: служба framebridge-input не работает.",
+  "capture.locked": "Захват завершён: экран заблокирован или за компьютером другой пользователь.",
+  "capture.no_device": "Захват невозможен: не найдены клавиатура и мышь.",
+  "capture.failed": "Захват завершила служба framebridge-input.",
   "banner.keyboard": "⌨  Клавиатура печатает во Frame",
   "banner.keyboard_mouse": "⌨  Клавиатура и мышь управляют Frame",
   "banner.keyboard.detail": "{0} — вернуть ПК",
@@ -168,7 +174,5 @@
   "battery.weak_charger": "Frame теряет заряд на кабеле: {0}%",
   "battery.weak_charger.detail": "Этот порт или зарядка даёт меньше, чем Frame расходует.",
   "battery.left_awake": "Шлем снят, но Frame не спит: {0}%",
-  "battery.left_awake.detail": "Усыпите его кнопкой питания или подключите зарядку.",
-  "console.away": "Клавиши не доходят до Frame",
-  "console.away.detail": "Он переключился на другую текстовую консоль. Чтобы вернуться, нажмите Ctrl+Alt+F{0} во время захвата."
+  "battery.left_awake.detail": "Усыпите его кнопкой питания или подключите зарядку."
 }

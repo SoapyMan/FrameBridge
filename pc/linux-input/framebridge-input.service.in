@@ -1,0 +1,35 @@
+[Unit]
+Description=Keyboard and mouse capture for FrameBridge
+Documentation=https://github.com/SoapyMan/FrameBridge
+Requires=framebridge-input.socket
+
+[Service]
+ExecStart=@BINARY@
+Nice=-10
+# Not root: a user of its own that may read input devices and nothing else.
+DynamicUser=yes
+SupplementaryGroups=input
+DevicePolicy=closed
+DeviceAllow=char-input rw
+DeviceAllow=/dev/uinput rw
+OpenFile=/dev/uinput:uinput:graceful
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+IPAddressDeny=any

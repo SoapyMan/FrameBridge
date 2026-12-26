@@ -1,7 +1,7 @@
 # FrameBridge development
 
 The PC's keyboard, mouse and clipboard for a Steam Frame: a Windows tray
-helper (`pc/`: `Core` for every system, `FrameBridge` for Windows), an agent on the Frame (`agent/`), a SteamVR driver that owns
+helper (`pc/`: `Core` for every system, `FrameBridge` for Windows, `FrameBridge.Linux` with the capture service `linux-input` for Linux), an agent on the Frame (`agent/`), a SteamVR driver that owns
 the virtual keyboard and mouse and the mouse laser (`driver/`, it builds the
 agent's uinput code in) and the protocol between them
 (`protocol/`, `docs/protocol.md`). Read `README.md` before changing behavior.
@@ -22,6 +22,11 @@ commit, with the same structure, links and language switcher, and name interface
   the user's focused application.
 - `pc/Core` stays free of any operating system and window toolkit: what needs one goes behind
   `IPlatform` or `IShell`. Run `dotnet run --project pc/Tests` after changing it.
+- `pc/linux-input` alone reads input devices on Linux: it never logs what it reads, tells the program
+  nothing but its hotkeys outside capture, and returns only media keys to the desktop. After changing
+  it run `python3 tests/service_test.py <framebridge-input>` where the user may open `/dev/uinput`.
+- Test keyboards never press Alt with a function key: Ctrl+Alt+F1…F12 switches the text console,
+  and a headset loses its keyboard. Nothing makes virtual devices on a Frame while it is worn.
 - Keys are Linux evdev codes on the wire, never Windows scan codes or
   virtual keys.
 - The agent changes nothing persistent on the Frame: no services, no Steam or

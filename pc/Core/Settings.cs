@@ -38,7 +38,7 @@ sealed class Settings
     public string AgentCommand { get; set; } = "~/.local/bin/framebridge-agent";
     public ClipboardMode Clipboard { get; set; } = ClipboardMode.Both;
     // Turns capture on and off: while on, every physical key goes to the Frame.
-    public string CaptureHotkey { get; set; } = "Ctrl+Alt+F12";
+    public string CaptureHotkey { get; set; } = DefaultCaptureHotkey;
     // Capture takes the mouse too: the PC's pointer stays put and moves,
     // clicks and scrolls the Frame's pointer (Desktop mode, streams, 2D apps).
     public bool CaptureMouse { get; set; } = true;
@@ -50,7 +50,7 @@ sealed class Settings
     // pointer as without the driver.
     public bool MouseInVr { get; set; } = true;
     // Turns Mouse in VR on and off, capturing or not; empty for none.
-    public string MouseVrHotkey { get; set; } = "Ctrl+Alt+F11";
+    public string MouseVrHotkey { get; set; } = DefaultMouseVrHotkey;
     public static string MouseName(bool inVr) => inVr ? "laser" : "pointer";
     public AutoCaptureMode AutoCapture { get; set; } = AutoCaptureMode.ExceptStream;
     public HeadsetCaptureMode HeadsetCapture { get; set; } = HeadsetCaptureMode.Off;
@@ -91,9 +91,16 @@ sealed class Settings
     // The capture banner in the headset too, below the wearer's gaze.
     public bool VrBanner { get; set; } = true;
 
+    // Linux switches to another text console on Ctrl+Alt+F1…F12.
+    [JsonIgnore]
+    public static string DefaultCaptureHotkey => OperatingSystem.IsLinux() ? "Ctrl+Super+F" : "Ctrl+Alt+F12";
+    [JsonIgnore]
+    public static string DefaultMouseVrHotkey => OperatingSystem.IsLinux() ? "Ctrl+Super+M" : "Ctrl+Alt+F11";
+
+    // DoNotVerify: on Linux a folder that isn't there yet would be "".
     [JsonIgnore]
     public static string Folder => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FrameBridge");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify), "FrameBridge");
     [JsonIgnore]
     public static string FilePath => Path.Combine(Folder, "settings.json");
 
@@ -169,7 +176,7 @@ static class Log
 {
     static readonly object Gate = new();
     static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FrameBridge",
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "FrameBridge",
         "framebridge.log");
 
     public static string Path_ => FilePath;

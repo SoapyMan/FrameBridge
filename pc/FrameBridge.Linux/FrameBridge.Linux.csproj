@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- FrameBridge for Linux, for now without a tray or windows: it runs in a
+       terminal. Input comes from the framebridge-input service
+       (pc/linux-input). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>FrameBridge</AssemblyName>
+    <RootNamespace>FrameBridge</RootNamespace>
+    <Version>0.7.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Core\FrameBridge.Core.csproj" />
+  </ItemGroup>
+
+</Project>

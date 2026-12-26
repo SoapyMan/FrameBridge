@@ -10,6 +10,7 @@ var tests = new (string Name, Action Run)[]
     ("win+space swallows only the space", LanguageSpace),
     ("print screen takes a picture while capturing", PrintScreen),
     ("fake keys are nobody's", FakeKeys),
+    ("the platform learns of hotkeys and capture", RouterChanges),
     ("hotkeys are read from text", HotkeyText),
     ("a copy goes to the frame, its own text doesn't come back", ClipboardEcho),
     ("private copies stay on the pc", ClipboardPrivate),
@@ -126,10 +127,32 @@ static void FakeKeys()
     Same("", keys.Sent, "what the frame got");
 }
 
+static void RouterChanges()
+{
+    var keys = new Keys();
+    var changes = 0;
+    var lost = "";
+    keys.Router.Changed += () => ++changes;
+    keys.Router.CaptureLost += reason => lost = reason;
+    var hotkey = new Hotkey(true, true, false, false, Keys.F12);
+    keys.Router.SetHotkey(hotkey);
+    keys.Router.SetMouseVrHotkey(null);
+    Same(1, keys.Router.Hotkeys.Count, "hotkeys");
+    Same(hotkey, keys.Router.Hotkeys[0], "the hotkey");
+    keys.Router.HotkeysPaused = true;
+    Same(0, keys.Router.Hotkeys.Count, "hotkeys while one is recorded");
+    keys.Router.SetCapturing(true);
+    Same(4, changes, "changes");
+    keys.Router.LoseCapture("why");
+    Same("why", lost, "the reason");
+}
+
 static void HotkeyText()
 {
     int Code(string name) => name == "F12" ? Keys.F12 : throw new ArgumentException(name);
     Same(new Hotkey(true, true, false, false, Keys.F12), Hotkey.Parse("Ctrl + alt+F12", Code), "the hotkey");
+    Same(true, Hotkey.Parse("Ctrl+Alt+F12", Code).SwitchesConsole, "ctrl+alt+f12 switches the console");
+    Same(false, Hotkey.Parse("Ctrl+Super+F12", Code).SwitchesConsole, "ctrl+super+f12 doesn't");
     try
     {
         Hotkey.Parse("Ctrl+Alt", Code);
