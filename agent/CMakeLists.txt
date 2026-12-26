@@ -67,5 +67,8 @@ target_include_directories(framebridge-clipboard-tests PRIVATE src)
 target_compile_options(framebridge-clipboard-tests PRIVATE -Wall -Wextra)
 target_link_libraries(framebridge-clipboard-tests PRIVATE data_control PkgConfig::WAYLAND_SERVER)
 add_test(NAME clipboard COMMAND framebridge-clipboard-tests)
+add_executable(framebridge-console-tests tests/console_tests.cpp)
+target_include_directories(framebridge-console-tests PRIVATE src)
+add_test(NAME console COMMAND framebridge-console-tests)
 
 install(TARGETS framebridge-agent RUNTIME DESTINATION bin)

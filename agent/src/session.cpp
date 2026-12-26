@@ -79,6 +79,7 @@ MouseSink* Session::mouse() {
 
 void Session::release_all() {
     keys_.release_all();
+    console_.release_all();
     if (mouse_) {
         mouse_->release_all();
     }
@@ -252,7 +253,10 @@ bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_
     switch (type) {
     case FBR_KEY:
         if (length >= 3) {
-            keys_.key(fbr_get_u16(payload), payload[2] != 0);
+            const auto code = fbr_get_u16(payload);
+            if (!console_.drops(code, payload[2] != 0)) {
+                keys_.key(code, payload[2] != 0);
+            }
         }
         return true;
     case FBR_RELEASE_ALL:
@@ -345,6 +349,7 @@ int Session::run() {
     auto last_sent = Clock::now();
     auto last_maintain = Clock::now();
     auto last_upkeep = Clock::now();
+    auto last_console = Clock::time_point{};
     constexpr double abandoned_after_seconds = 30;
     constexpr double battery_every_seconds = 5;
     auto last_battery = Clock::now();
@@ -502,6 +507,14 @@ int Session::run() {
                     described = now;
                     status(0, "clipboard: " + now);
                 }
+            }
+        }
+        if (seconds_since(last_console) > 1) {
+            last_console = Clock::now();
+            if (const int away = console_.away(); away != console_away_) {
+                console_away_ = away;
+                std::cerr << "framebridge-agent: " << (away ? "another console is shown\n" : "the console is back\n");
+                status(away ? 2 : 0, away ? "console: away " + std::to_string(away) : "console: back");
             }
         }
         if (!quiet && seconds_since(last_received) * 1000 > FBR_TIMEOUT_MS) {

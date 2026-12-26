@@ -96,6 +96,11 @@ sealed class Bridge : ISettingsActions, IDisposable
         });
         link_.StatusReceived += text => Post(() =>
         {
+            if (text.StartsWith("console: "))
+            {
+                OnConsole(text);
+                return;
+            }
             agentStatus_ = text;
             shell_.Update();
         });
@@ -790,6 +795,23 @@ sealed class Bridge : ISettingsActions, IDisposable
         Log.Write(on ? "capture on" : "capture off");
         Indicate(on);
         shell_.Update();
+    }
+
+    // "console: away 1": the Frame shows another text console than SteamOS's,
+    // which is number 1, and no key reaches SteamOS until it's switched back.
+    void OnConsole(string status)
+    {
+        if (!int.TryParse(status.AsSpan(status.LastIndexOf(' ') + 1), out var number))
+        {
+            return; // back again
+        }
+        var title = Ui.T("console.away");
+        var detail = Ui.T("console.away.detail", number);
+        shell_.Notify(title, detail, 10000, warning: true);
+        if (settings_.VrBanner)
+        {
+            ShowVrBanner(shell_.RenderForVr(title, detail, false));
+        }
     }
 
     void OnLinkState(LinkState state)

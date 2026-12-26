@@ -26,7 +26,7 @@
   "menu.ui_language": "Язык интерфейса",
   "menu.ui_language.system": "Как в Windows ({0})",
   "menu.autostart": "Запускать вместе с Windows",
-  "menu.reconnect": "Переподключиться",
+  "menu.reconnect": "Перезапустить агента",
   "menu.log": "Открыть журнал…",
   "menu.exit": "Выход",
   "status.connected": "Frame подключён",
@@ -168,5 +168,7 @@
   "battery.weak_charger": "Frame теряет заряд на кабеле: {0}%",
   "battery.weak_charger.detail": "Этот порт или зарядка даёт меньше, чем Frame расходует.",
   "battery.left_awake": "Шлем снят, но Frame не спит: {0}%",
-  "battery.left_awake.detail": "Усыпите его кнопкой питания или подключите зарядку."
+  "battery.left_awake.detail": "Усыпите его кнопкой питания или подключите зарядку.",
+  "console.away": "Клавиши не доходят до Frame",
+  "console.away.detail": "Он переключился на другую текстовую консоль. Чтобы вернуться, нажмите Ctrl+Alt+F{0} во время захвата."
 }

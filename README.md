@@ -63,7 +63,7 @@ FrameBridge lives in the tray. Its icon, a headset, is grey without a connection
 
 ### Keyboard
 
-- While capturing, every key goes to the Frame and Windows sees none of them, Win, Alt+Tab and Ctrl+Esc included. Only Ctrl+Alt+Del and Win+L stay with Windows. Volume and media keys stay on the PC.
+- While capturing, every key goes to the Frame and Windows sees none of them, Win, Alt+Tab and Ctrl+Esc included. Only Ctrl+Alt+Del and Win+L stay with Windows. Volume and media keys stay on the PC. Ctrl+Alt+F1…F12 goes nowhere: on the Frame it would switch to a text console and leave SteamOS without a keyboard.
 - A banner "The keyboard types on the Frame" stays on the screen with a hint on how to get the keyboard back. It takes no focus and lets clicks through. "Show capture" in the settings switches it to a Windows notification or the tray icon only.
 - In the headset the same banner shows for two seconds below your gaze: when capture starts, when the language changes and, with its blue stripe, when "Mouse in VR" is switched. "Also in the headset" in the settings turns it off.
 - The Frame repeats held keys by itself. Keys typed by software (Steam streaming, Apollo or Sunshine) are never captured, so nothing loops.

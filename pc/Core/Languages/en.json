@@ -26,7 +26,7 @@
   "menu.ui_language": "Interface language",
   "menu.ui_language.system": "Windows default ({0})",
   "menu.autostart": "Start with Windows",
-  "menu.reconnect": "Reconnect",
+  "menu.reconnect": "Restart the agent",
   "menu.log": "Open log…",
   "menu.exit": "Exit",
   "status.connected": "Frame connected",
@@ -168,5 +168,7 @@
   "battery.weak_charger": "The Frame is losing charge on the cable: {0}%",
   "battery.weak_charger.detail": "This port or charger gives less power than the Frame uses.",
   "battery.left_awake": "The Frame is off your head but awake: {0}%",
-  "battery.left_awake.detail": "Press its power button to put it to sleep, or connect the charger."
+  "battery.left_awake.detail": "Press its power button to put it to sleep, or connect the charger.",
+  "console.away": "The Frame doesn't get your keys",
+  "console.away.detail": "It switched to another text console. Press Ctrl+Alt+F{0} while capturing to come back."
 }

@@ -3,6 +3,7 @@
 #include "battery.hpp"
 #include "battery_watch.hpp"
 #include "clipboard.hpp"
+#include "console.hpp"
 #include "key_sink.hpp"
 #include "mouse_sink.hpp"
 #include "vr_keyboard.hpp"
@@ -49,6 +50,8 @@ class Session {
     bool send_battery_change();
     int in_, out_;
     KeySink& keys_;
+    ConsoleGuard console_;
+    int console_away_{}; // as the PC was told
     Clipboard* clipboard_;
     MouseFactory make_mouse_;
     std::unique_ptr<MouseSink> mouse_;
