@@ -69,6 +69,7 @@ FrameBridge lives in the tray. Its icon, a headset, is grey without a connection
 - In the headset the same banner shows for two seconds below your gaze: with an orange stripe when capture starts or the language changes, a green one when the keyboard goes back to the PC and a blue one when "Mouse in VR" is switched. "Also in the headset" in the settings turns it off.
 - The Frame repeats held keys by itself. Keys typed by software (Steam streaming, Apollo or Sunshine) are never captured, so nothing loops.
 - Capture ends by itself when the connection is lost, when Windows locks or switches user, when the headset comes off and when FrameBridge exits. Each time the Frame is told to release every key.
+- With several PCs connected to the Frame, the one where you pressed the hotkey last has it; the other gives its keyboard and mouse back and says so. A capture that starts by itself never takes the Frame from another PC, and none starts on a locked one.
 
 ### Language
 

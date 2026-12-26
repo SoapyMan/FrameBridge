@@ -218,10 +218,20 @@ void Session::apply_settings(const std::string& lines) {
                 }
             }
             std::cerr << "framebridge-agent: mouse in VR " << (laser ? "on" : "off") << '\n';
+        } else if (key == "claim") {
+            // A capture starts: "now", or "if-free" when nobody asked for it here.
+            taken_ = !claim_.take(value == "if-free");
+            if (taken_) {
+                status(0, "capture: taken");
+            }
         } else if (key == "captured") {
-            captured_ = value == "1";
+            captured_ = value == "1" && !taken_;
+            if (value != "1") {
+                claim_.drop();
+                taken_ = false;
+            }
         } else if (key == "mouse_captured") {
-            mouse_captured_ = value == "1";
+            mouse_captured_ = value == "1" && !taken_;
             if (mouse_captured_) {
                 if (auto* pointer = mouse()) {
                     pointer->wake();
@@ -240,6 +250,9 @@ void Session::apply_settings(const std::string& lines) {
         } else if (key == "layout") {
             // Keys held now were typed in the old layout; they come up
             // there too, as only their key codes travel.
+            if (taken_) {
+                continue; // the other PC's stays
+            }
             if (value.empty()) {
                 layout_.restore(); // the Frame's own layout, as before the PC's
             } else if (!layout_.set(value)) {
@@ -250,6 +263,9 @@ void Session::apply_settings(const std::string& lines) {
 }
 
 bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_t length) {
+    if (taken_ && (type == FBR_KEY || type == FBR_MOUSE_MOVE || type == FBR_MOUSE_WHEEL || type == FBR_MOUSE_BUTTON)) {
+        return true;
+    }
     switch (type) {
     case FBR_KEY:
         if (length >= 3) {
@@ -430,6 +446,15 @@ int Session::run() {
             continue;
         }
         last_upkeep = Clock::now();
+        if (claim_.lost()) {
+            claim_.drop();
+            taken_ = true;
+            captured_ = mouse_captured_ = false;
+            release_all();
+            layout_.leave();
+            std::cerr << "framebridge-agent: another PC captures\n";
+            status(0, "capture: taken");
+        }
         layout_.maintain();
         if (keyboard_) {
             if (const auto change = keyboard_->poll(seconds_since(started))) {

@@ -102,6 +102,11 @@ sealed class Bridge : ISettingsActions, IDisposable
                 OnConsole(text);
                 return;
             }
+            if (text == "capture: taken")
+            {
+                OnCaptureTaken();
+                return;
+            }
             agentStatus_ = text;
             shell_.Update();
         });
@@ -481,7 +486,7 @@ sealed class Bridge : ISettingsActions, IDisposable
         var closed = !panel.Shown && panel_.Shown;
         panel_ = panel;
         if (opened && !keys_.Capturing && !headsetOff_ && settings_.AutoCapture != AutoCaptureMode.Off &&
-            !(panel.Stream && settings_.AutoCapture == AutoCaptureMode.ExceptStream))
+            !(panel.Stream && settings_.AutoCapture == AutoCaptureMode.ExceptStream) && !platform_.Locked)
         {
             SetCapture(true, automatic: true);
         }
@@ -589,9 +594,10 @@ sealed class Bridge : ISettingsActions, IDisposable
         Log.Write((worn ? "headset on" : "headset off") + (controllers ? ", controllers on" : ", controllers off"));
         if (wentOn && !keys_.Capturing &&
             (settings_.HeadsetCapture == HeadsetCaptureMode.Always ||
-             (settings_.HeadsetCapture == HeadsetCaptureMode.ControllersOff && !controllers)))
+             (settings_.HeadsetCapture == HeadsetCaptureMode.ControllersOff && !controllers)) &&
+            !platform_.Locked)
         {
-            SetCapture(true); // as by the hotkey: the mouse too, until released
+            SetCapture(true, ifFree: true); // else as by the hotkey: the mouse too, until released
         }
         if (!worn && keys_.Capturing)
         {
@@ -772,8 +778,10 @@ sealed class Bridge : ISettingsActions, IDisposable
     }
 
     // `automatic`: the Frame keyboard's panel asked; such a capture takes
-    // only the keyboard, as the panel can't use the mouse.
-    public void SetCapture(bool on, bool automatic = false)
+    // only the keyboard, as the panel can't use the mouse. `ifFree`: not when
+    // another PC captures already; that takes a hotkey or a click. `taken`:
+    // one has just done so.
+    public void SetCapture(bool on, bool automatic = false, bool ifFree = false, bool taken = false)
     {
         if (on && link_.State != LinkState.Connected)
         {
@@ -787,6 +795,11 @@ sealed class Bridge : ISettingsActions, IDisposable
         autoCaptured_ = on && automatic;
         if (on)
         {
+            // First: what follows may be for the PC that has captured now.
+            link_.Send(Protocol.SettingsFrame(new[]
+            {
+                new KeyValuePair<string, string>("claim", automatic || ifFree ? "if-free" : "now"),
+            }));
             // The Frame starts in the language the PC is typing now.
             layout_ = platform_.Layouts.Current();
             SendLayout();
@@ -814,8 +827,32 @@ sealed class Bridge : ISettingsActions, IDisposable
         link_.Send(Protocol.Frame(Protocol.ReleaseAll, ReadOnlySpan<byte>.Empty));
         SendCaptured();
         Log.Write(on ? "capture on" : "capture off");
-        Indicate(on);
+        if (!taken)
+        {
+            Indicate(on);
+        }
         shell_.Update();
+    }
+
+    // "capture: taken": the last PC to capture has the Frame, and that is
+    // another one now. What the headset shows about it is that one's.
+    void OnCaptureTaken()
+    {
+        if (!keys_.Capturing)
+        {
+            return;
+        }
+        SetCapture(false, taken: true);
+        HideVrBanner();
+        var detail = Ui.T("banner.taken.detail", settings_.CaptureHotkey);
+        if (settings_.CaptureIndicator == IndicatorMode.Overlay)
+        {
+            shell_.Indicator.ShowMessage(Ui.T("banner.taken"), detail, 3000, BannerKind.Released);
+        }
+        else if (settings_.CaptureIndicator == IndicatorMode.Notification)
+        {
+            shell_.Notify(Ui.T("banner.taken"), detail, 3000, warning: false);
+        }
     }
 
     // "console: away 1": the Frame shows another text console than SteamOS's,

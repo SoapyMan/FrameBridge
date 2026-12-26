@@ -51,6 +51,8 @@
   "banner.keyboard_mouse.detail": "{0} gives keyboard and mouse back to the PC",
   "banner.headset_off": "Headset off",
   "banner.headset_off.detail": "Keyboard and mouse are back on the PC",
+  "banner.taken": "Another PC controls the Frame",
+  "banner.taken.detail": "{0} takes it back",
   "banner.lost": "Lost the Frame",
   "banner.lost.detail": "The keyboard works on the PC again",
   "banner.released": "The keyboard is back on the PC",

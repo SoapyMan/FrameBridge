@@ -350,6 +350,15 @@ void Service::begin() {
         }
         any |= device.grabbed;
     }
+    // Pressed since the last look, before the devices were ours: the desktop
+    // saw that but wouldn't see the release. For it the key would stay down,
+    // and its touchpad off as while typing. So they go back until it's up.
+    if (any && held()) {
+        const bool pointers = wanted_ & FBI_POINTER;
+        give_back();
+        enable_pointers(pointers);
+        return; // tick() tries again
+    }
     returning_ = false;
     read_input(); // what came before was the desktop's too
     if (!any) {

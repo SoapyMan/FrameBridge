@@ -56,5 +56,8 @@ add_test(NAME clipboard COMMAND framebridge-clipboard-tests)
 add_executable(framebridge-console-tests tests/console_tests.cpp)
 target_include_directories(framebridge-console-tests PRIVATE src)
 add_test(NAME console COMMAND framebridge-console-tests)
+add_executable(framebridge-claim-tests tests/claim_tests.cpp)
+target_include_directories(framebridge-claim-tests PRIVATE src)
+add_test(NAME claim COMMAND framebridge-claim-tests)
 
 install(TARGETS framebridge-agent RUNTIME DESTINATION bin)

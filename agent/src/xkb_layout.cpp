@@ -2,11 +2,14 @@
 
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <spawn.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 extern char** environ;
 
@@ -55,9 +58,38 @@ pid_t run_setxkbmap(const std::string& display, const std::string& layout) {
 
 } // namespace
 
-XkbLayout::XkbLayout(std::string sockets) : sockets_(std::move(sockets)) {}
+XkbLayout::XkbLayout(std::string sockets, std::string kept)
+    : sockets_(std::move(sockets)), kept_(std::move(kept)) {}
 
 XkbLayout::~XkbLayout() { restore(); }
+
+std::string XkbLayout::default_kept() {
+    const char* runtime = std::getenv("XDG_RUNTIME_DIR");
+    const std::string folder = runtime && *runtime ? runtime : "/run/user/" + std::to_string(::getuid());
+    return folder + "/framebridge-layouts";
+}
+
+// Lines of a display and its layout.
+std::map<std::string, std::string> XkbLayout::read_kept() const {
+    std::map<std::string, std::string> kept;
+    std::ifstream file(kept_);
+    std::string display, layout;
+    while (file >> display >> layout) {
+        if (valid(layout)) {
+            kept[display] = layout;
+        }
+    }
+    return kept;
+}
+
+void XkbLayout::write_kept() const {
+    std::ofstream file(kept_, std::ios::trunc);
+    for (const auto& [display, layout] : original_) {
+        if (!layout.empty()) {
+            file << display << ' ' << layout << '\n';
+        }
+    }
+}
 
 bool XkbLayout::valid(const std::string& layout) {
     if (layout.empty() || layout.size() > 64) {
@@ -93,15 +125,27 @@ bool XkbLayout::set(const std::string& layout) {
     if (layout == current_) {
         return true;
     }
-    for (const auto& display : displays()) {
+    // Of a display that another PC's agent has set, the file has its own.
+    const auto found = displays();
+    const auto kept = read_kept();
+    for (const auto& display : found) {
         if (!original_.contains(display)) {
-            original_[display] = query_layout(display);
+            const auto known = kept.find(display);
+            original_[display] = known != kept.end() ? known->second : query_layout(display);
         }
+    }
+    write_kept();
+    for (const auto& display : found) {
         run_setxkbmap(display, layout);
     }
     current_ = layout;
     std::cerr << "framebridge-agent: layout " << layout << '\n';
     return true;
+}
+
+void XkbLayout::leave() {
+    original_.clear();
+    current_.clear();
 }
 
 void XkbLayout::maintain() {
@@ -120,6 +164,7 @@ void XkbLayout::restore() {
         }
     }
     if (!original_.empty()) {
+        ::unlink(kept_.c_str());
         std::cerr << "framebridge-agent: layout restored\n";
     }
     original_.clear();

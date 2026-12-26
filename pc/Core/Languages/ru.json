@@ -51,6 +51,8 @@
   "banner.keyboard_mouse.detail": "{0} — вернуть клавиатуру и мышь ПК",
   "banner.headset_off": "Шлем снят",
   "banner.headset_off.detail": "Клавиатура и мышь снова на ПК",
+  "banner.taken": "Frame управляет другой ПК",
+  "banner.taken.detail": "{0} — забрать себе",
   "banner.lost": "Связь с Frame потеряна",
   "banner.lost.detail": "Клавиатура снова работает на ПК",
   "banner.released": "Клавиатура снова на ПК",

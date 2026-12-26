@@ -1,5 +1,6 @@
 #pragma once
 
+#include "capture_claim.hpp"
 #include "battery.hpp"
 #include "battery_watch.hpp"
 #include "clipboard.hpp"
@@ -60,6 +61,8 @@ class Session {
     int moved_x_{}, moved_y_{}; // motion of this read, not yet passed on
     bool captured_{};       // the PC types or points here now: every millisecond counts
     bool mouse_captured_{}; // the PC's mouse goes to this session now
+    CaptureClaim claim_;
+    bool taken_{}; // another PC captures: this one's input is dropped until it starts anew
     // The headset has just gone on: until then (seconds of this session) the
     // laser stays where the wearer looks, as the head is still settling.
     double centre_until_{};

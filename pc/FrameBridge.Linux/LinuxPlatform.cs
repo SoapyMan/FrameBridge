@@ -25,6 +25,7 @@ sealed class LinuxPlatform : IPlatform
     public IMouseCapture CaptureMouse() => mouse_;
     public IClipboard OpenClipboard() => new ClipboardHelper(ui_);
     public int KeyCode(string name) => KeyTable.ByName(name);
+    public bool Locked => Login.Locked();
 }
 
 // The UI thread without a window toolkit: does what is posted to it, in order.

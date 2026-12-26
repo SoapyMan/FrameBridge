@@ -37,6 +37,7 @@
 #include "uinput_mouse.hpp"
 #include "uinput_sink.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <memory>
@@ -495,6 +496,7 @@ class Provider : public vr::IServerTrackedDeviceProvider {
         int fd;
         std::string buffer;
         InputDevices::Held held;
+        bool shows = false; // wants the laser
     };
 
     bool open_socket() {
@@ -544,10 +546,14 @@ class Provider : public vr::IServerTrackedDeviceProvider {
             }
             for (std::size_t i = 0; i < clients.size();) {
                 const bool ready = i + 1 < fds.size() && fds[i + 1].fd == clients[i].fd && fds[i + 1].revents != 0;
-                if (ready && !read_client(clients[i])) {
+                if (ready && !read_client(clients[i], clients)) {
                     devices_->release(clients[i].held);
                     ::close(clients[i].fd);
+                    const bool showed = clients[i].shows;
                     clients.erase(clients.begin() + static_cast<long>(i));
+                    if (showed) {
+                        hide_unwanted(clients);
+                    }
                     fds.erase(fds.begin() + static_cast<long>(i) + 1);
                     continue;
                 }
@@ -573,12 +579,24 @@ class Provider : public vr::IServerTrackedDeviceProvider {
                 ::close(fd);
                 continue;
             }
-            clients.push_back({fd, {}, {}});
+            clients.push_back({fd, {}, {}, false});
+        }
+    }
+
+    void laser(const std::string& line) {
+        std::lock_guard lock(laser_mutex_);
+        laser_lines_.push_back(line);
+    }
+
+    // Each PC has an agent of its own; the laser goes with the last that wants it.
+    void hide_unwanted(const std::vector<Client>& clients) {
+        if (std::none_of(clients.begin(), clients.end(), [](const Client& client) { return client.shows; })) {
+            laser("show 0");
         }
     }
 
     // False when the client is gone.
-    bool read_client(Client& client) {
+    bool read_client(Client& client, const std::vector<Client>& clients) {
         char data[1024];
         const auto got = ::recv(client.fd, data, sizeof data, MSG_DONTWAIT);
         if (got == 0 || (got < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
@@ -594,10 +612,15 @@ class Provider : public vr::IServerTrackedDeviceProvider {
             if (line == "hello") {
                 const std::string reply = "framebridge-driver 1 " + devices_->names() + "\n";
                 ::send(client.fd, reply.data(), reply.size(), MSG_NOSIGNAL | MSG_DONTWAIT);
-            } else if (!devices_->command(line, client.held)) {
-                std::lock_guard lock(laser_mutex_);
-                laser_lines_.push_back(line);
-            }
+            } else if (devices_->command(line, client.held)) {
+                continue;
+            } else if (line == "show 0") {
+                client.shows = false;
+                hide_unwanted(clients);
+            } else if (line == "show 1" || client.shows) {
+                client.shows = true;
+                laser(line);
+            } // else from an agent without the laser: it may be another's now
         }
         if (client.buffer.size() > 4096) {
             client.buffer.clear();
