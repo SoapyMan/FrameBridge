@@ -36,6 +36,7 @@ sealed class WindowsClipboard : NativeWindow, IClipboard
     bool setting_;
 
     public event Action? Changed;
+    public bool Watching { set { } } // Windows tells of copies without anyone reading them
 
     public WindowsClipboard()
     {

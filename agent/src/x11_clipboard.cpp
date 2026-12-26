@@ -1,5 +1,6 @@
 #include "x11_clipboard.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -17,10 +18,13 @@ struct X11Clipboard::Display {
     std::string name;
     xcb_connection_t* connection{};
     xcb_window_t window{};
-    xcb_atom_t clipboard{}, targets{}, utf8{}, text{}, string{}, incr{}, property{};
+    xcb_atom_t clipboard{}, targets{}, utf8{}, text{}, string{}, incr{}, property{}, types{}, png{}, secret{};
     std::uint8_t xfixes_event{};
     bool has_res{};
     bool owned{};
+    // The present copy is known not to be a password. Each new one starts
+    // unknown, so a password that follows a text closely isn't taken for it.
+    bool cleared{};
     ~Display() {
         if (connection) {
             xcb_disconnect(connection); // gives up the selection
@@ -69,8 +73,8 @@ bool keyboard_owner(const std::string& process) {
 
 } // namespace
 
-X11Clipboard::X11Clipboard(std::filesystem::path sockets, std::size_t max_bytes)
-    : sockets_(std::move(sockets)), max_bytes_(max_bytes) {
+X11Clipboard::X11Clipboard(std::filesystem::path sockets, std::size_t max_bytes, std::string only)
+    : sockets_(std::move(sockets)), max_bytes_(max_bytes), only_(std::move(only)) {
     maintain();
 }
 
@@ -87,6 +91,9 @@ void X11Clipboard::maintain() {
             continue;
         }
         const auto name = ":" + file.substr(1);
+        if (!only_.empty() && name != only_) {
+            continue;
+        }
         bool known = false;
         for (const auto& display : displays_) {
             known |= display->name == name;
@@ -148,6 +155,10 @@ bool X11Clipboard::connect(const std::string& name) {
     display->string = XCB_ATOM_STRING;
     display->incr = intern(connection, "INCR");
     display->property = intern(connection, "FRAMEBRIDGE_SELECTION");
+    display->types = intern(connection, "FRAMEBRIDGE_TYPES");
+    display->png = intern(connection, "image/png");
+    // What password managers add to a copy that no one should keep.
+    display->secret = intern(connection, "x-kde-passwordManagerHint");
     xcb_xfixes_select_selection_input(connection, display->window, display->clipboard,
                                       XCB_XFIXES_SELECTION_EVENT_MASK_SET_SELECTION_OWNER);
     xcb_flush(connection);
@@ -176,27 +187,40 @@ void X11Clipboard::handle(Display& display) {
         const auto type = event->response_type & 0x7f;
         if (type == display.xfixes_event + XCB_XFIXES_SELECTION_NOTIFY) {
             const auto* notify = reinterpret_cast<xcb_xfixes_selection_notify_event_t*>(event);
+            display.cleared = false;
             if (notify->owner != display.window) {
                 display.owned = false;
             }
             if (watch_ && notify->owner != XCB_WINDOW_NONE && notify->owner != display.window &&
                 !(display.has_res && keyboard_owner(owner_process(connection, notify->owner)))) {
-                // Ask for the new text; it arrives as a SelectionNotify.
-                xcb_delete_property(connection, display.window, display.property);
-                xcb_convert_selection(connection, display.window, display.clipboard, display.utf8,
-                                      display.property, notify->selection_timestamp);
-                xcb_flush(connection);
+                // First what it is: a password isn't read.
+                ask(display, display.targets, display.types, notify->selection_timestamp);
             }
         } else if (type == XCB_SELECTION_NOTIFY) {
             const auto* notify = reinterpret_cast<xcb_selection_notify_event_t*>(event);
-            if (notify->requestor == display.window && notify->property != XCB_ATOM_NONE) {
+            if (notify->requestor == display.window && notify->target == display.targets) {
+                auto cookie = xcb_get_property(connection, 1, display.window, display.types, XCB_ATOM_ATOM, 0, 1024);
+                auto* reply = xcb_get_property_reply(connection, cookie, nullptr);
+                // An owner that refuses to tell has no mark; an answer that got lost may have.
+                bool secret = notify->property != XCB_ATOM_NONE;
+                if (reply && reply->format == 32) {
+                    const auto* offered = static_cast<const xcb_atom_t*>(xcb_get_property_value(reply));
+                    const auto count = xcb_get_property_value_length(reply) / static_cast<int>(sizeof *offered);
+                    secret = std::find(offered, offered + count, display.secret) != offered + count;
+                }
+                std::free(reply);
+                display.cleared = !secret;
+                if (!secret) {
+                    ask(display, display.utf8, display.property, notify->time);
+                }
+            } else if (notify->requestor == display.window && notify->property != XCB_ATOM_NONE) {
                 const auto words = static_cast<std::uint32_t>((max_bytes_ + 3) / 4);
                 auto cookie = xcb_get_property(connection, 1, display.window, notify->property,
                                                XCB_GET_PROPERTY_TYPE_ANY, 0, words);
                 auto* reply = xcb_get_property_reply(connection, cookie, nullptr);
                 // INCR (a transfer in parts) means text larger than we take,
                 // and so does a reply with bytes left over.
-                if (reply && reply->type != display.incr && reply->format == 8 &&
+                if (display.cleared && reply && reply->type != display.incr && reply->format == 8 &&
                     reply->bytes_after == 0 &&
                     (reply->type == display.utf8 || reply->type == display.string)) {
                     std::string text(static_cast<const char*>(xcb_get_property_value(reply)),
@@ -215,15 +239,17 @@ void X11Clipboard::handle(Display& display) {
             if (!display.owned || request->selection != display.clipboard) {
                 property = XCB_ATOM_NONE;
             } else if (request->target == display.targets) {
-                const xcb_atom_t offered[]{display.targets, display.utf8, display.text,
-                                           display.string};
+                const xcb_atom_t text[]{display.targets, display.utf8, display.text,
+                                        display.string};
+                const xcb_atom_t picture[]{display.targets, display.png};
                 xcb_change_property(connection, XCB_PROP_MODE_REPLACE, request->requestor, property,
-                                    XCB_ATOM_ATOM, 32, 4, offered);
-            } else if ((request->target == display.utf8 || request->target == display.text ||
-                        request->target == display.string) &&
+                                    XCB_ATOM_ATOM, 32, picture_ ? 2 : 4, picture_ ? picture : text);
+            } else if ((picture_ ? request->target == display.png
+                                 : request->target == display.utf8 || request->target == display.text ||
+                                       request->target == display.string) &&
                        owned_.size() / 4 + 64 < xcb_get_maximum_request_length(connection)) {
                 xcb_change_property(connection, XCB_PROP_MODE_REPLACE, request->requestor, property,
-                                    display.utf8, 8, static_cast<std::uint32_t>(owned_.size()),
+                                    picture_ ? display.png : display.utf8, 8, static_cast<std::uint32_t>(owned_.size()),
                                     owned_.data());
             } else {
                 property = XCB_ATOM_NONE; // a format we do not offer, or too large to send whole
@@ -251,7 +277,25 @@ std::optional<std::string> X11Clipboard::take_change() {
 
 void X11Clipboard::set(const std::string& text) {
     owned_ = text;
+    picture_ = false;
     last_ = text; // our own copy must not come back as a change
+    own();
+}
+
+void X11Clipboard::set_picture(std::string png) {
+    owned_ = std::move(png);
+    picture_ = true;
+    own();
+}
+
+// Asks the clipboard's owner; the answer arrives as a SelectionNotify.
+void X11Clipboard::ask(Display& display, std::uint32_t target, std::uint32_t property, std::uint32_t time) {
+    xcb_delete_property(display.connection, display.window, property);
+    xcb_convert_selection(display.connection, display.window, display.clipboard, target, property, time);
+    xcb_flush(display.connection);
+}
+
+void X11Clipboard::own() {
     change_.reset();
     for (auto& display : displays_) {
         xcb_set_selection_owner(display->connection, display->window, display->clipboard,

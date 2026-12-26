@@ -18,7 +18,7 @@ namespace framebridge {
 // Nothing here waits for the server: what it sends is handled in process().
 class WaylandClipboard : public Clipboard {
   public:
-    // `sessions`: folders to look for "wayland-*" sockets in.
+    // `sessions`: folders to look for "wayland-*" sockets in, or such a socket.
     explicit WaylandClipboard(std::vector<std::filesystem::path> sessions = {default_session()},
                               std::size_t max_bytes = 1024 * 1024);
     ~WaylandClipboard() override;
@@ -27,6 +27,7 @@ class WaylandClipboard : public Clipboard {
     void maintain() override;
     std::optional<std::string> take_change() override;
     void set(const std::string& text) override;
+    void set_picture(std::string png);
     std::string describe() const override;
     void set_watch(bool watch) override { watch_ = watch; }
 
@@ -36,11 +37,13 @@ class WaylandClipboard : public Clipboard {
 
   private:
     void connect(const std::filesystem::path& socket);
+    void offer_owned();
     std::vector<std::filesystem::path> sessions_;
     std::size_t max_bytes_;
     bool watch_{};
     std::vector<std::unique_ptr<Server>> servers_;
-    std::string owned_;                 // what set() offers; never logged
+    std::string owned_;                 // what is offered; never logged
+    bool picture_{};                    // it is a PNG, not text
     std::optional<std::string> change_; // the newest unreported copy
 };
 

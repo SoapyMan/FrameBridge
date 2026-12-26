@@ -62,10 +62,10 @@ class Desktop {
     bool from_manager() const { return source_ != nullptr; }
     int reads() const { return reads_; }
     // Asks the manager that holds the clipboard for its text.
-    int paste() {
+    int paste(const std::string& type) {
         int ends[2];
         check(::pipe2(ends, O_CLOEXEC | O_NONBLOCK) == 0, "no pipe");
-        ext_data_control_source_v1_send_send(source_, utf8.c_str(), ends[1]);
+        ext_data_control_source_v1_send_send(source_, type.c_str(), ends[1]);
         ::close(ends[1]);
         return ends[0];
     }
@@ -201,8 +201,8 @@ void settle(Desktop& desktop, framebridge::Clipboard& board) {
     run(desktop, board, [] { return false; }, std::chrono::milliseconds(100));
 }
 
-std::string pasted(Desktop& desktop, framebridge::Clipboard& board) {
-    const int pipe = desktop.paste();
+std::string pasted(Desktop& desktop, framebridge::Clipboard& board, const std::string& type = utf8) {
+    const int pipe = desktop.paste(type);
     std::string text;
     const bool whole = run(desktop, board, [&] {
         char part[4096];
@@ -245,6 +245,21 @@ void pc_to_desktop() {
         check(pasted(desktop, board) == text, "another text was pasted");
         check(!board.take_change(), "our own text came back as a copy");
     }
+}
+
+void picture_to_desktop() {
+    Room room;
+    Desktop desktop(room.folder);
+    framebridge::WaylandClipboard board({room.folder / "wayland-0"});
+    board.set_watch(true);
+    settle(desktop, board);
+    board.set_picture("PNG");
+    settle(desktop, board);
+    check(desktop.from_manager() && desktop.offers("image/png") && !desktop.offers(utf8), "it isn't offered as a picture");
+    check(pasted(desktop, board, "image/png") == "PNG", "another picture was pasted");
+    board.set("text");
+    settle(desktop, board);
+    check(desktop.offers(utf8) && pasted(desktop, board) == "text", "text after a picture");
 }
 
 void desktop_to_pc() {
@@ -309,6 +324,7 @@ int main() {
     std::signal(SIGPIPE, SIG_IGN);
     const std::pair<const char*, void (*)()> tests[]{
         {"the pc's text is pasted on the desktop", pc_to_desktop},
+        {"a picture is pasted on the desktop", picture_to_desktop},
         {"a copy on the desktop goes to the pc", desktop_to_pc},
         {"passwords, pictures and copies nobody asked for aren't read", not_read},
         {"the desktop opens and closes", desktop_comes_and_goes},

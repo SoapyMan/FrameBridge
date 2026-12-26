@@ -31,6 +31,8 @@ constexpr const char* secret_mark = "x-kde-passwordManagerHint";
 // Best first.
 constexpr const char* text_types[]{"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
 
+constexpr const char* picture_type = "image/png";
+
 // Another program may take its time to read; the session must not wait for it.
 void write_apart(int fd, std::string text) {
     std::thread([fd, text = std::move(text)] {
@@ -112,7 +114,7 @@ struct WaylandClipboard::Server {
     void start();
     // False when the server is gone.
     bool pump();
-    void offer(const std::string& text);
+    void offer(const std::string& data);
     void selected(ext_data_control_offer_v1* handle);
     void read_from(const Offer& offer);
     void read_more();
@@ -198,13 +200,13 @@ bool WaylandClipboard::Server::pump() {
     return wl_display_flush(display) >= 0 || errno == EAGAIN;
 }
 
-void WaylandClipboard::Server::offer(const std::string& text) {
+void WaylandClipboard::Server::offer(const std::string& data) {
     if (!device) {
         waiting = true;
         return;
     }
     waiting = false;
-    if (text.empty()) {
+    if (data.empty()) {
         return;
     }
     static const ext_data_control_source_v1_listener events{
@@ -222,8 +224,12 @@ void WaylandClipboard::Server::offer(const std::string& text) {
     // The one before, if any, is cancelled by the server and goes then.
     source = ext_data_control_manager_v1_create_data_source(manager);
     ext_data_control_source_v1_add_listener(source, &events, this);
-    for (const char* type : text_types) {
-        ext_data_control_source_v1_offer(source, type);
+    if (board.picture_) {
+        ext_data_control_source_v1_offer(source, picture_type);
+    } else {
+        for (const char* type : text_types) {
+            ext_data_control_source_v1_offer(source, type);
+        }
     }
     ext_data_control_source_v1_offer(source, own_mark);
     ext_data_control_device_v1_set_selection(device, source);
@@ -321,15 +327,20 @@ void WaylandClipboard::maintain() {
             server->stop_reading(); // its owner never finished
         }
     }
+    const auto look = [this](const std::filesystem::path& path) {
+        std::error_code error;
+        const bool known = std::any_of(servers_.begin(), servers_.end(),
+                                       [&path](const auto& server) { return server->socket == path; });
+        if (!known && std::filesystem::is_socket(path, error)) {
+            connect(path);
+        }
+    };
     for (const auto& session : sessions_) {
+        look(session);
         std::error_code error;
         for (const auto& entry : std::filesystem::directory_iterator(session, error)) {
-            const auto name = entry.path().filename().string();
-            const bool known = std::any_of(servers_.begin(), servers_.end(), [&entry](const auto& server) {
-                return server->socket == entry.path();
-            });
-            if (!known && name.rfind("wayland-", 0) == 0 && entry.is_socket(error)) {
-                connect(entry.path());
+            if (entry.path().filename().string().rfind("wayland-", 0) == 0) {
+                look(entry.path());
             }
         }
     }
@@ -367,10 +378,21 @@ std::optional<std::string> WaylandClipboard::take_change() {
 
 void WaylandClipboard::set(const std::string& text) {
     owned_ = text;
+    picture_ = false;
+    offer_owned();
+}
+
+void WaylandClipboard::set_picture(std::string png) {
+    owned_ = std::move(png);
+    picture_ = true;
+    offer_owned();
+}
+
+void WaylandClipboard::offer_owned() {
     change_.reset();
     for (auto& server : servers_) {
         server->stop_reading();
-        server->offer(text);
+        server->offer(owned_);
     }
 }
 

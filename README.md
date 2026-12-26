@@ -195,6 +195,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
   pc/FrameBridge/  the rest for Windows: hooks, clipboard, layouts, tray and windows
   pc/FrameBridge.Linux/  the rest for Linux, still in the works: capture and KDE's layouts, in a terminal
   pc/linux-input/  framebridge-input, the system service that captures input on Linux
+  pc/linux-clipboard/  framebridge-clipboard, the clipboard of a Linux desktop, with the agent's code
   pc/Tests/     checks of the core's rules
   packaging/    the Frame's AppImage and the PC's installer (build.ps1 in frame/ and windows/), icons
   tools/        agent_probe.py: checks the agent from the PC, types nothing; trim_font.py: makes the banners' font smaller
@@ -241,11 +242,13 @@ dotnet build .\pc\FrameBridge -c Release
 
 `-SelfTest` makes the agent create a virtual keyboard, grab it exclusively and check that a key press arrives; nothing is typed into applications. `-Unregister` takes the driver away again. A FrameBridge from `dotnet build` needs the .NET 8 Desktop Runtime.
 
-The Linux version isn't packaged yet and has no tray, windows or clipboard; capture works (tried on Fedora with KDE). Languages follow KDE's layouts and its keys for switching them; on other desktops the Frame keeps its own layout. It needs the .NET SDK, and the service a compiler, cmake and the headers of libinput and systemd, which its script offers to install:
+The Linux version isn't packaged yet and has no tray or windows; capture works (tried on Fedora with KDE), and so does the clipboard, in X11 sessions and on Wayland desktops that let programs watch it: KDE does, GNOME doesn't. Languages follow KDE's layouts and its keys for switching them; on other desktops the Frame keeps its own layout. It needs the .NET SDK, a compiler, cmake and headers: those of libinput and systemd for the service, whose script offers to install them, and those of xcb and Wayland for the clipboard (on Fedora `libxcb-devel wayland-devel`, on Ubuntu `libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev libwayland-dev`):
 
 ```bash
 ./pc/linux-input/install.sh                        # the capture service, asks for the sudo password; --remove takes it away
 dotnet build pc/FrameBridge.Linux -c Release -o ~/framebridge
+cmake -S pc/linux-clipboard -B build/clipboard && cmake --build build/clipboard
+cmake --install build/clipboard --prefix ~/framebridge  # the clipboard, next to FrameBridge
 ~/framebridge/FrameBridge --setup                  # once: find the Frame and connect to it
 ~/framebridge/FrameBridge                          # Ctrl+Super+F captures, Ctrl+Super+M is "Mouse in VR"
 ```

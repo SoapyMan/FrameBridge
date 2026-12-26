@@ -10,7 +10,17 @@ sealed class ClipboardSync
     readonly Action<string> send_;
     string? fromFrame_; // last text the Frame gave us, so its own update is not sent back
 
-    public ClipboardMode Mode { get; set; }
+    ClipboardMode mode_;
+
+    public ClipboardMode Mode
+    {
+        get => mode_;
+        set
+        {
+            mode_ = value;
+            clipboard_.Watching = value is ClipboardMode.ToFrame or ClipboardMode.Both;
+        }
+    }
 
     public ClipboardSync(IClipboard clipboard, Action<string> send)
     {

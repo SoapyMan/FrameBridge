@@ -41,9 +41,12 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends cmake g++ pkg-config libinput-dev libudev-dev libsystemd-dev
+          sudo apt-get install -qy --no-install-recommends cmake g++ pkg-config libinput-dev libudev-dev libsystemd-dev \
+            libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev libwayland-dev xauth xvfb
           cmake -S pc/linux-input -B build/linux-input -DCMAKE_CXX_FLAGS=-Werror
           cmake --build build/linux-input
+          cmake -S pc/linux-clipboard -B build/linux-clipboard -DCMAKE_CXX_FLAGS=-Werror
+          cmake --build build/linux-clipboard --target all check
           dotnet build pc/FrameBridge.Linux -c Release -warnaserror
 
   frame:

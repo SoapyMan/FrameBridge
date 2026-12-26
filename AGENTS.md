@@ -1,7 +1,9 @@
 # FrameBridge development
 
 The PC's keyboard, mouse and clipboard for a Steam Frame: a Windows tray
-helper (`pc/`: `Core` for every system, `FrameBridge` for Windows, `FrameBridge.Linux` with the capture service `linux-input` for Linux), an agent on the Frame (`agent/`), a SteamVR driver that owns
+helper (`pc/`: `Core` for every system, `FrameBridge` for Windows,
+`FrameBridge.Linux` for Linux with the capture service `linux-input` and the
+clipboard helper `linux-clipboard`), an agent on the Frame (`agent/`), a SteamVR driver that owns
 the virtual keyboard and mouse and the mouse laser (`driver/`, it builds the
 agent's uinput code in) and the protocol between them
 (`protocol/`, `docs/protocol.md`). Read `README.md` before changing behavior.

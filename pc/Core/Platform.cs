@@ -38,6 +38,8 @@ enum ClipboardPrivacy
 
 interface IClipboard : IDisposable
 {
+    // Whether copies are wanted at all; none are read otherwise.
+    bool Watching { set; }
     // Another program put something there. Raised on the UI thread.
     event Action? Changed;
     ClipboardPrivacy Privacy { get; }

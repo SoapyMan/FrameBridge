@@ -14,22 +14,8 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb xcb-xfixes xcb-res)
 pkg_check_modules(WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
 pkg_check_modules(WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server) # for the tests only
-find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 
-# The clipboard managers' protocol, as C.
-set(DATA_CONTROL ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/wayland-protocols/ext-data-control-v1.xml)
-foreach(output client-protocol.h server-protocol.h protocol.c)
-    string(REPLACE "client-protocol.h" "client-header" part ${output})
-    string(REPLACE "server-protocol.h" "server-header" part ${part})
-    string(REPLACE "protocol.c" "private-code" part ${part})
-    set(output ${CMAKE_CURRENT_BINARY_DIR}/ext-data-control-v1-${output})
-    add_custom_command(OUTPUT ${output} COMMAND ${WAYLAND_SCANNER} ${part} ${DATA_CONTROL} ${output}
-        DEPENDS ${DATA_CONTROL} VERBATIM)
-    list(APPEND DATA_CONTROL_FILES ${output})
-endforeach()
-add_library(data_control STATIC ${DATA_CONTROL_FILES})
-target_include_directories(data_control PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(data_control PUBLIC PkgConfig::WAYLAND)
+include(../third_party/wayland-protocols/data_control.cmake)
 
 add_library(framebridge_protocol STATIC ../protocol/framebridge_protocol.c)
 target_include_directories(framebridge_protocol PUBLIC ../protocol)

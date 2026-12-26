@@ -1,7 +1,6 @@
 namespace FrameBridge;
 
-// The core's way to Linux. The clipboard isn't there yet: the Frame keeps
-// its own.
+// The core's way to Linux.
 sealed class LinuxPlatform : IPlatform
 {
     readonly SynchronizationContext ui_;
@@ -24,18 +23,8 @@ sealed class LinuxPlatform : IPlatform
     }
 
     public IMouseCapture CaptureMouse() => mouse_;
-    public IClipboard OpenClipboard() => new NoClipboard();
+    public IClipboard OpenClipboard() => new ClipboardHelper(ui_);
     public int KeyCode(string name) => KeyTable.ByName(name);
-
-    sealed class NoClipboard : IClipboard
-    {
-        public event Action? Changed { add { } remove { } }
-        public ClipboardPrivacy Privacy => ClipboardPrivacy.None;
-        public string? Text => null;
-        public bool SetText(string text) => false;
-        public bool SetPicture(byte[] png) => false;
-        public void Dispose() { }
-    }
 }
 
 // The UI thread without a window toolkit: does what is posted to it, in order.

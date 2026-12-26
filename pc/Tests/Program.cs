@@ -226,6 +226,7 @@ static void ClipboardEcho()
     var clipboard = new FakeClipboard();
     var sent = new List<string>();
     var sync = new ClipboardSync(clipboard, sent.Add) { Mode = ClipboardMode.Both };
+    Same(true, clipboard.Watching, "copies are wanted");
     clipboard.Copy("from the pc");
     sync.FromFrame("from the frame");
     Same("from the frame", clipboard.Text, "the pc's clipboard");
@@ -293,6 +294,7 @@ sealed class Keys
 sealed class FakeClipboard : IClipboard
 {
     public event Action? Changed;
+    public bool Watching { get; set; }
     public ClipboardPrivacy Privacy { get; set; }
     public string? Text { get; private set; }
 

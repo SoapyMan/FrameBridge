@@ -2,7 +2,8 @@
 
   <!-- FrameBridge for Linux, for now without a tray or windows: it runs in a
        terminal. Input comes from the framebridge-input service
-       (pc/linux-input). -->
+       (pc/linux-input), the clipboard through framebridge-clipboard next to
+       this program (pc/linux-clipboard). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
