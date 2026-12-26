@@ -2,18 +2,20 @@ using System.Diagnostics;
 
 namespace FrameBridge;
 
-// The tray icon with its menu, where the desktop has a tray. The windows and
-// the banners that Windows has are lines in the terminal so far.
+// The tray icon with its menu, where the desktop has a tray, and the settings
+// window. The setup window and the banners that Windows has are lines in the
+// terminal so far.
 sealed class ConsoleShell : IShell, IIndicator, IDisposable
 {
-    readonly SynchronizationContext ui_;
+    readonly UiLoop ui_;
     readonly Action exit_;
     Bridge? bridge_;
     SessionBus? bus_;
     Tray? tray_;
     string status_ = "";
+    SettingsWindow? settingsWindow_;
 
-    public ConsoleShell(SynchronizationContext ui, Action exit) => (ui_, exit_) = (ui, exit);
+    public ConsoleShell(UiLoop ui, Action exit) => (ui_, exit_) = (ui, exit);
 
     // Before Bridge.Start().
     public void Attach(Bridge bridge)
@@ -37,7 +39,7 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
         }
     }
 
-    // As on Windows, but for the windows that aren't here yet.
+    // As on Windows, but for the setup window that isn't here yet.
     TrayState State(Bridge bridge)
     {
         var settings = bridge.Settings;
@@ -54,10 +56,31 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
             new(Ui.T("menu.mouse_vr"), () => bridge.SetMouseInVr(!settings.MouseInVr), true, settings.MouseInVr, settings.MouseVrHotkey),
             new(Ui.T("menu.sleep"), bridge.SleepFrame, bridge.Connected && bridge.HeadsetOff), // never in front of someone's eyes
             new(""),
+            new(Ui.T("menu.preferences"), ShowSettings),
             new(Ui.T("menu.reconnect"), bridge.Link.Reconnect),
             new(""),
             new(Ui.T("menu.exit"), exit_),
         });
+    }
+
+    void ShowSettings()
+    {
+        if (bridge_ is not { } bridge)
+        {
+            return;
+        }
+        if (settingsWindow_ != null)
+        {
+            settingsWindow_.Present();
+            return;
+        }
+        if (!Gtk.Start(ui_))
+        {
+            Say(Settings.FilePath); // no GTK 3: by hand, then
+            return;
+        }
+        settingsWindow_ = new SettingsWindow(bridge, ui_);
+        settingsWindow_.Closed += () => settingsWindow_ = null;
     }
 
     // After the Bridge.
@@ -77,6 +100,7 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
             return;
         }
         tray_?.Show(State(bridge));
+        settingsWindow_?.ShowValues();
         if (bridge.StatusText != status_)
         {
             status_ = bridge.StatusText;
@@ -122,7 +146,12 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
     }
 
     public void SetAutostart(bool on) { }
-    public void LanguageChanged() => Update();
+
+    public void LanguageChanged()
+    {
+        settingsWindow_?.Build();
+        Update();
+    }
 }
 
 // "Set up the Frame…" as questions in the terminal.

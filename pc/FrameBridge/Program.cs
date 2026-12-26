@@ -24,7 +24,7 @@ static class Program
             // The settings window into a PNG, as --indicator-preview does.
             ApplicationConfiguration.Initialize();
             Ui.Load(args.Length > 2 ? args[2] : "");
-            using var window = new SettingsWindow(new PreviewSettingsActions());
+            using var window = new SettingsWindow(new PreviewSettingsActions(new Settings { Host = "192.168.1.20", FrameName = "frame" }));
             window.Show();
             Application.DoEvents();
             using var image = new Bitmap(window.Width, window.Height);

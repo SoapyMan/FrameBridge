@@ -31,6 +31,7 @@ sealed class LinuxPlatform : IPlatform
 sealed class UiLoop : SynchronizationContext
 {
     readonly System.Collections.Concurrent.BlockingCollection<Action> work_ = new();
+    volatile Action<Action>? wake_;
 
     public override void Post(SendOrPostCallback action, object? state)
     {
@@ -40,7 +41,32 @@ sealed class UiLoop : SynchronizationContext
         }
         catch (InvalidOperationException)
         {
-            // The program is ending.
+            return; // the program is ending
+        }
+        wake_?.Invoke(Drain);
+    }
+
+    // `run`, called on the UI thread, is a window toolkit's own loop; `wake`
+    // makes it call what it gets, on this thread.
+    public void RunWithin(Action run, Action<Action> wake)
+    {
+        wake_ = wake;
+        wake(Drain); // for what came just before
+        try
+        {
+            run();
+        }
+        finally
+        {
+            wake_ = null;
+        }
+    }
+
+    void Drain()
+    {
+        while (work_.TryTake(out var action))
+        {
+            action();
         }
     }
 
@@ -52,5 +78,11 @@ sealed class UiLoop : SynchronizationContext
         }
     }
 
-    public void Stop() => work_.CompleteAdding();
+    public bool Stopped => work_.IsAddingCompleted;
+
+    public void Stop()
+    {
+        work_.CompleteAdding();
+        wake_?.Invoke(Drain);
+    }
 }

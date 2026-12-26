@@ -65,6 +65,9 @@ static class KeyTable
         return key.Vk != 0 ? key.Vk : throw new ArgumentException("no such key: " + name);
     }
 
+    // As settings.json writes it; null for a key it has no name for.
+    public static string? NameOf(int evdev) => Array.Find(Keys, key => key.Evdev == evdev).Name;
+
     // The number the core knows the key by; one of its own for the rest.
     public static int Vk(int evdev) => VkOf.GetValueOrDefault(evdev, 0x10000 + evdev);
 

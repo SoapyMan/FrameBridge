@@ -47,8 +47,11 @@ static class Ui
         current_ = languages_.GetValueOrDefault(Tag) ?? english_;
     }
 
-    public static string T(string key) =>
-        current_.TryGetValue(key, out var text) ? text : english_.TryGetValue(key, out var fallback) ? fallback : key;
+    // Words that name Windows have a second text, "<key>.linux".
+    public static string T(string key) => Find(current_, key) ?? Find(english_, key) ?? key;
+
+    static string? Find(Dictionary<string, string> words, string key) =>
+        OperatingSystem.IsLinux() && words.TryGetValue(key + ".linux", out var own) ? own : words.GetValueOrDefault(key);
 
     public static string T(string key, params object[] args) => string.Format(T(key), args);
 

@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Runtime.InteropServices;
+using static FrameBridge.SettingsChoices;
 
 namespace FrameBridge;
 
@@ -45,49 +45,6 @@ sealed class SettingsWindow : Form
     ComboBox uiLanguage_ = Choice();
     CheckBox autostart_ = new();
 
-    static readonly (AutoCaptureMode Mode, string Key)[] AutoModes =
-    {
-        (AutoCaptureMode.ExceptStream, "menu.auto.except_stream"),
-        (AutoCaptureMode.Always, "menu.auto.always"),
-        (AutoCaptureMode.Off, "menu.auto.off"),
-    };
-    static readonly (HeadsetCaptureMode Mode, string Key)[] HeadsetModes =
-    {
-        (HeadsetCaptureMode.Off, "settings.headset.off"),
-        (HeadsetCaptureMode.ControllersOff, "settings.headset.controllers_off"),
-        (HeadsetCaptureMode.Always, "settings.headset.always"),
-    };
-    static readonly (ScreenshotMode Mode, string Key)[] ScreenshotModes =
-    {
-        (ScreenshotMode.Clipboard, "settings.screenshot.clipboard"),
-        (ScreenshotMode.File, "settings.screenshot.file"),
-        (ScreenshotMode.Both, "settings.screenshot.both"),
-        (ScreenshotMode.Off, "settings.screenshot.off"),
-    };
-    // The slider's steps, in percent: 10 to 50.
-    const int BatteryStep = 5;
-    const int SleepStep = 5; // minutes
-    static readonly string[] LanguageHotkeys = { "alt+shift", "ctrl+shift", "win+space", "ctrl+space", "none" };
-    static readonly (ClipboardMode Mode, string Key)[] ClipboardModes =
-    {
-        (ClipboardMode.Both, "menu.clipboard.both"),
-        (ClipboardMode.ToFrame, "menu.clipboard.to_frame"),
-        (ClipboardMode.ToPc, "menu.clipboard.to_pc"),
-        (ClipboardMode.Off, "menu.clipboard.off"),
-    };
-    static readonly (IndicatorMode Mode, string Key)[] IndicatorModes =
-    {
-        (IndicatorMode.Overlay, "menu.indicator.overlay"),
-        (IndicatorMode.Notification, "menu.indicator.notification"),
-        (IndicatorMode.Off, "menu.indicator.off"),
-    };
-    static readonly (IndicatorPosition Position, string Key)[] Positions =
-    {
-        (IndicatorPosition.TopCenter, "settings.position.top_center"),
-        (IndicatorPosition.BottomCenter, "settings.position.bottom_center"),
-        (IndicatorPosition.TopRight, "settings.position.top_right"),
-        (IndicatorPosition.BottomRight, "settings.position.bottom_right"),
-    };
     List<string> uiTags_ = new();
 
     public SettingsWindow(ISettingsActions actions)
@@ -345,9 +302,6 @@ sealed class SettingsWindow : Form
         When(autostart_, () => actions_.SetAutostart(autostart_.Checked));
     }
 
-    static string HotkeyName(string value) =>
-        string.Join("+", value.Split('+').Select(part => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(part)));
-
     static GroupBox Group(string key, params Control[] rows)
     {
         var table = new TableLayoutPanel
@@ -516,37 +470,4 @@ sealed class HotkeyBox : TextBox
         Changed?.Invoke();
         Parent?.SelectNextControl(this, true, true, true, true);
     }
-}
-
-// For --settings-preview: the window over default settings, changing nothing.
-sealed class PreviewSettingsActions : ISettingsActions
-{
-    public Settings Settings { get; } = new() { Host = "192.168.1.20", FrameName = "frame" };
-    public string FrameDescription => $"{Settings.FrameName} ({Settings.Host})";
-    public void SetCaptureHotkey(string hotkey) { }
-    public void SetAutoCapture(AutoCaptureMode mode) { }
-    public void SetHeadsetCapture(HeadsetCaptureMode mode) { }
-    public void SetScreenshot(ScreenshotMode mode) { }
-    public void SetScreenshotCamera(bool on) { }
-    public void SetSyncLayout(bool on) { }
-    public void SetLanguageHotkey(string value) { }
-    public void SetKeepMediaKeys(bool on) { }
-    public void SetMouseCapture(bool on) { }
-    public void SetMouseInVr(bool on) { }
-    public void SetMouseVrHotkey(string hotkey) { }
-    public void SetSensitivity(double value) { }
-    public void SetClipboardMode(ClipboardMode mode) { }
-    public void SendClipboardNow() { }
-    public void SetIndicatorMode(IndicatorMode mode) { }
-    public void SetIndicatorPosition(IndicatorPosition position) { }
-    public void SetVrBanner(bool on) { }
-    public void SetBatteryNotify(bool on) { }
-    public void SetBatteryLowPercent(int percent) { }
-    public void SetAwakeReminder(bool on) { }
-    public void SetAutoSleep(bool on) { }
-    public void SetAutoSleepMinutes(int minutes) { }
-    public void SetUiLanguage(string tag) { }
-    public void SetAutostart(bool on) { }
-    public void OpenSetup() { }
-    public void PauseHotkeys(bool paused) { }
 }
