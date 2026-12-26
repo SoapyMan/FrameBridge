@@ -20,6 +20,7 @@ var tests = new (string Name, Action Run)[]
     ("the tray answers over d-bus", TrayOverBus),
     ("a command runs in whatever terminal there is", Terminals),
     ("autostart names the program as desktops read it", AutostartEntry),
+    ("the end of the desktop session is seen", DisplayGone),
     ("a copy goes to the frame, its own text doesn't come back", ClipboardEcho),
     ("private copies stay on the pc", ClipboardPrivate),
     ("a frame on the network can't name itself into ssh's arguments", NetworkNames),
@@ -293,6 +294,36 @@ static void AutostartEntry()
     Same("Exec=\"/opt/frame bridge/FrameBridge\"", Exec("/opt/frame bridge/FrameBridge"), "a space");
     Same("Exec=\"/a%%b/FrameBridge\"", Exec("/a%b/FrameBridge"), "a percent sign");
     Same("Exec=\"/a\\\\$b/\\\\\"c/\\\\\\\\d\"", Exec("/a$b/\"c/\\d"), "a dollar, a quote and a backslash");
+}
+
+static void DisplayGone()
+{
+    static string? Socket(params string[] set) =>
+        SessionEnd.DisplaySocket(name => set.FirstOrDefault(one => one.StartsWith(name + "="))?.Split('=')[1])?.Replace('\\', '/');
+    Same("/run/user/1/wayland-1", Socket("WAYLAND_DISPLAY=wayland-1", "DISPLAY=:1", "XDG_RUNTIME_DIR=/run/user/1"), "wayland before x11");
+    Same("/tmp/.X11-unix/X1", Socket("DISPLAY=:1.0"), "x11");
+    Same(null, Socket("DISPLAY=laptop:10.0"), "another computer's screen");
+    Same(null, Socket(), "no screen");
+
+    var path = Path.Combine(Path.GetTempPath(), $"fb-{Environment.ProcessId}.sock");
+    var display = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, 0);
+    display.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(path));
+    display.Listen();
+    try
+    {
+        var gone = SessionEnd.UntilGoneAsync(path, TimeSpan.FromMilliseconds(20));
+        display.Accept().Dispose(); // as X servers do to the silent
+        using (display.Accept())
+        {
+            Same(false, gone.Wait(200), "gone while it holds the second connection");
+            display.Dispose();
+        }
+        Same(true, gone.Wait(5000), "gone with the display");
+    }
+    finally
+    {
+        File.Delete(path);
+    }
 }
 
 static void Terminals()

@@ -27,6 +27,7 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
     {
         bridge_ = bridge;
         bus_ = SessionBus.Open();
+        SessionEnd.Watch(bus_, exit_);
         if (bus_ == null)
         {
             return;

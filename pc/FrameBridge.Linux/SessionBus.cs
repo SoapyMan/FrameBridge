@@ -73,17 +73,24 @@ sealed class SessionBus : IDisposable
                                      ? value : throw new FormatException("the message is shorter");
         public int Int() => (int)Basic('i');
         public string String() => Marshal.PtrToStringUTF8((IntPtr)Basic('s')) ?? "";
+        public string StringVariant()
+        {
+            Check(sd_bus_message_enter_container(message_, (byte)'v', "s"));
+            var text = String();
+            Check(sd_bus_message_exit_container(message_));
+            return text;
+        }
         public void Skip(string types) => Check(sd_bus_message_skip(message_, types));
 
         public List<T> Array<T>(string element, Func<Reader, T> read)
         {
             var list = new List<T>();
-            var isStruct = element[0] == '(';
+            var container = element[0] switch { '(' => 'r', '{' => 'e', _ => '\0' };
             Check(sd_bus_message_enter_container(message_, (byte)'a', element));
             // Until the array ends, which a basic type tells by reading none.
-            if (isStruct)
+            if (container != '\0')
             {
-                while (Check(sd_bus_message_enter_container(message_, (byte)'r', element[1..^1])) > 0)
+                while (Check(sd_bus_message_enter_container(message_, (byte)container, element[1..^1])) > 0)
                 {
                     list.Add(read(this));
                     Check(sd_bus_message_exit_container(message_));
