@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(framebridge-clipboard VERSION 0.7.0 LANGUAGES C CXX)
+project(framebridge-clipboard VERSION 0.8.0 LANGUAGES C CXX)
 
 # The PC's clipboard for FrameBridge on Linux, with the agent's own code for
 # the Frame's.

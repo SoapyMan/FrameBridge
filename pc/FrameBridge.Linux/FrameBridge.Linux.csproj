@@ -11,7 +11,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>FrameBridge</AssemblyName>
     <RootNamespace>FrameBridge</RootNamespace>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
     <!-- No ICU: nothing here is sorted or written by a country's rules. -->
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>

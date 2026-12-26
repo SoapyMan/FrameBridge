@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(framebridge-input VERSION 0.7.0 LANGUAGES CXX)
+project(framebridge-input VERSION 0.8.0 LANGUAGES CXX)
 
 # The service that captures input for FrameBridge on Linux.
 set(CMAKE_CXX_STANDARD 20)

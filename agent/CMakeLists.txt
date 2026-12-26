@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(framebridge-agent VERSION 0.7.0 LANGUAGES C CXX)
+project(framebridge-agent VERSION 0.8.0 LANGUAGES C CXX)
 
 # The Frame side of FrameBridge: it needs only
 # libxcb (with XFixes and XRes), libwayland-client and the kernel's uinput header.
