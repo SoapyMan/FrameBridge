@@ -193,7 +193,7 @@ FrameBridge живёт в трее. Его значок, шлем, серый б
   driver/       драйвер SteamVR для Frame: виртуальные клавиатура и мышь и лазер мыши
   pc/Core/      часть ПК без привязки к системе: связь по ssh, правила захвата, настройки, привязка, языки
   pc/FrameBridge/  остальное для Windows: перехват, буфер обмена, раскладки, трей и окна
-  pc/FrameBridge.Linux/  остальное для Linux, ещё в работе: захват и раскладки KDE, в терминале
+  pc/FrameBridge.Linux/  остальное для Linux, ещё в работе: захват, раскладки KDE, буфер обмена и трей
   pc/linux-input/  framebridge-input, системная служба захвата ввода для Linux
   pc/linux-clipboard/  framebridge-clipboard, буфер обмена рабочего стола Linux на коде агента
   pc/Tests/     проверки правил из Core
@@ -242,7 +242,7 @@ dotnet build .\pc\FrameBridge -c Release
 
 С `-SelfTest` агент создаёт виртуальную клавиатуру, эксклюзивно её захватывает и проверяет, что нажатие доходит; в приложения ничего не печатается. `-Unregister` убирает драйвер обратно. FrameBridge из `dotnet build` нужен .NET 8 Desktop Runtime.
 
-Версия для Linux пока без пакета, трея и окон; захват работает (проверен на Fedora с KDE), буфер обмена тоже: в сеансах X11 и на рабочих столах Wayland, которые разрешают программам за ним следить. KDE разрешает, GNOME — нет. Язык берётся из раскладок KDE и переключается теми же клавишами, что и там; с другими рабочими столами у Frame остаётся своя раскладка. Нужны .NET SDK, компилятор, cmake и заголовки: службе — libinput и systemd, их предложит поставить её скрипт, а буферу обмена — xcb и Wayland (в Fedora `libxcb-devel wayland-devel`, в Ubuntu `libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev libwayland-dev`):
+Версия для Linux пока без пакета и окон: настройка Frame задаёт вопросы в терминале, а настройки лежат в `~/.config/FrameBridge/settings.json`. У значка в трее то же меню, что и в Windows, кроме этих окон; он виден везде, где у рабочего стола есть трей, а GNOME нужно расширение AppIndicator. Захват работает (проверен на Fedora с KDE), буфер обмена тоже: в сеансах X11 и на рабочих столах Wayland, которые разрешают программам за ним следить. KDE разрешает, GNOME — нет. Язык берётся из раскладок KDE и переключается теми же клавишами, что и там; с другими рабочими столами у Frame остаётся своя раскладка. Нужны .NET SDK, компилятор, cmake и заголовки: службе — libinput и systemd, их предложит поставить её скрипт, а буферу обмена — xcb и Wayland (в Fedora `libxcb-devel wayland-devel`, в Ubuntu `libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev libwayland-dev`):
 
 ```bash
 ./pc/linux-input/install.sh                        # служба захвата, спросит пароль sudo; --remove её удаляет

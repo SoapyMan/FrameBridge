@@ -15,6 +15,9 @@ var tests = new (string Name, Action Run)[]
     ("kde's layouts are read", KdeLayoutList),
     ("kde's keys for switching languages are read", KdeLanguageKeys),
     ("banners are drawn, with every character of theirs", Banners),
+    ("the headset icon shows the battery", HeadsetIcons),
+    ("d-bus types and hotkeys are split", BusTypes),
+    ("the tray answers over d-bus", TrayOverBus),
     ("a copy goes to the frame, its own text doesn't come back", ClipboardEcho),
     ("private copies stay on the pc", ClipboardPrivate),
     ("a frame on the network can't name itself into ssh's arguments", NetworkNames),
@@ -254,6 +257,87 @@ static void Banners()
     Same(3, kinds.Select(Stripe).Distinct().Count(), "capture, release and messages differ in color");
     Same(true, picture.Pixels.Chunk(4).Any(pixel => pixel[0] == 255 && pixel[2] == 255), "white letters");
     Same(true, VrBanner.Render("Клавиатура, клавиатура", "", BannerKind.Capture).Width > picture.Width, "a longer title is wider");
+}
+
+static void HeadsetIcons()
+{
+    foreach (var size in new[] { 16, 22, 64 })
+    {
+        var plain = HeadsetIcon.Render(HeadsetIcon.Online, -1, default, size);
+        Rgb At(RgbaImage picture, int x, int y) =>
+            new(picture.Pixels[(y * size + x) * 4], picture.Pixels[(y * size + x) * 4 + 1], picture.Pixels[(y * size + x) * 4 + 2]);
+        Same(0, plain.Pixels[3], "the corner is clear");
+        Same(HeadsetIcon.Online, At(plain, size / 2, size / 2), "the shell");
+        var white = new Rgb(255, 255, 255);
+        var full = HeadsetIcon.Render(HeadsetIcon.Online, 100, white, size);
+        Same(HeadsetIcon.Online, At(full, 0, size / 2), "the rim");
+        Same(true, Enumerable.Range(0, size * size).Any(i => At(full, i % size, i / size) is { R: > 200, G: > 200 }), "digits");
+        Same(true, Enumerable.Range(1, size - 2).All(y => At(full, 0, y) != white && At(full, size - 1, y) != white), "100 fits");
+    }
+    Same(true, HeadsetIcon.TextColor(new Battery(9, BatteryState.Discharging, false), 20, 10) !=
+               HeadsetIcon.TextColor(new Battery(9, BatteryState.Charging, true), 20, 10), "charging looks different");
+}
+
+static void BusTypes()
+{
+    Same("i a{sv} av", string.Join(' ', SessionBus.Split("ia{sv}av")), "a menu line");
+    Same("s a(iiay) aai (s(ii)) v", string.Join(' ', SessionBus.Split("sa(iiay)aai(s(ii))v")), "nested ones");
+    Same("Control Super F", string.Join(' ', Tray.Shortcut("Ctrl+Super+F")), "a hotkey");
+}
+
+// On the session bus there is, if any: CI makes one of its own. The icon
+// shows in a real tray for a moment.
+static void TrayOverBus()
+{
+    if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS") is not { Length: > 0 })
+    {
+        Console.WriteLine("skipped, no session bus:");
+        return;
+    }
+    var ui = new UiLoop();
+    var clicks = 0;
+    TrayState State(string status, bool enabled) => new(HeadsetIcon.Online, 64, new Rgb(255, 255, 255), "tip", new TrayItem[]
+    {
+        new(status, Enabled: false), new(""), new("snake_case", () => ++clicks, enabled, true, "Ctrl+Super+F"),
+    });
+    using var bus = SessionBus.Open() ?? throw new Exception("no bus");
+    var tray = new Tray(bus, ui, State("one", true), () => { });
+    bus.Start();
+    tray.Register();
+    string Ask(params string[] arguments)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("busctl") { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var argument in new[] { "--user", "--json=short", "--timeout=5", "--" }.Concat(arguments))
+        {
+            start.ArgumentList.Add(argument);
+        }
+        using var asked = System.Diagnostics.Process.Start(start)!;
+        var answer = asked.StandardOutput.ReadToEnd().Trim();
+        asked.WaitForExit();
+        return asked.ExitCode == 0 ? answer : "error";
+    }
+    string Menu(params string[] arguments) =>
+        Ask(new[] { "call", bus.Name, "/MenuBar", "com.canonical.dbusmenu" }.Concat(arguments).ToArray());
+    void Holds(string part, string whole) => Same(true, whole.Contains(part), part + " in " + whole);
+
+    var item = Ask("call", bus.Name, "/StatusNotifierItem", "org.freedesktop.DBus.Properties", "GetAll", "s", "org.kde.StatusNotifierItem");
+    Holds("\"Menu\":{\"type\":\"o\",\"data\":\"/MenuBar\"}", item);
+    Holds("[22,22,[", item);
+    var layout = Menu("GetLayout", "iias", "0", "-1", "0");
+    Holds("\"snake__case\"", layout);
+    Holds("[[\"Control\",\"Super\",\"F\"]]", layout);
+    Holds("\"separator\"", layout);
+    Menu("Event", "isvu", "3", "clicked", "s", "", "0");
+    Menu("EventGroup", "a(isvu)", "2", "3", "clicked", "s", "", "0", "1", "clicked", "s", "", "0");
+    tray.Show(State("two", false));
+    Menu("Event", "isvu", "3", "clicked", "s", "", "0"); // disabled by now
+    Holds("\"two\"", Menu("GetGroupProperties", "aias", "1", "1", "0"));
+    Same("error", Menu("GetProperty", "is", "99", "label"), "a line that isn't there");
+    Same("error", Menu("NoSuchMethod"), "a method that isn't there");
+    Holds("true", Ask("get-property", bus.Name, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "ItemIsMenu"));
+    ui.Stop();
+    ui.Run();
+    Same(2, clicks, "clicks on the enabled line");
 }
 
 static void ClipboardEcho()

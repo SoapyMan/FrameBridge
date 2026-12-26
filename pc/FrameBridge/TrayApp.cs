@@ -28,7 +28,7 @@ sealed class TrayApp : ApplicationContext, IShell
         bridge_ = new Bridge(settings, new WindowsPlatform(), this, ui);
         SystemEvents.SessionSwitch += (_, _) => ui.Post(_ => bridge_.SetCapture(false), null);
         control_ = new ControlWindow(ExitThread);
-        tray_ = new NotifyIcon { Icon = TrayIcon.Get(TrayIcon.Offline, null), Visible = true, ContextMenuStrip = BuildMenu() };
+        tray_ = new NotifyIcon { Icon = TrayIcon.Get(HeadsetIcon.Offline, null), Visible = true, ContextMenuStrip = BuildMenu() };
         tray_.MouseClick += (_, e) =>
         {
             // Either button opens the menu. NotifyIcon shows it only for the
@@ -94,7 +94,7 @@ sealed class TrayApp : ApplicationContext, IShell
     {
         var capturing = bridge_.Capturing;
         tray_.Icon = TrayIcon.Get(
-            capturing ? TrayIcon.Capturing : bridge_.Connected ? TrayIcon.Online : TrayIcon.Offline,
+            capturing ? HeadsetIcon.Capturing : bridge_.Connected ? HeadsetIcon.Online : HeadsetIcon.Offline,
             bridge_.Battery, bridge_.BatteryLowPercent, bridge_.BatteryVeryLowPercent);
         statusItem_.Text = bridge_.StatusText;
         // The hotkeys in the menu's shortcut column: a tab in the text itself

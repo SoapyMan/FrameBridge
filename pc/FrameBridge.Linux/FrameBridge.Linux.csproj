@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- FrameBridge for Linux, for now without a tray or windows: it runs in a
-       terminal. Input comes from the framebridge-input service
+  <!-- FrameBridge for Linux, for now without windows: it runs in a terminal and
+       shows a tray icon. Input comes from the framebridge-input service
        (pc/linux-input), the clipboard through framebridge-clipboard next to
        this program (pc/linux-clipboard). -->
   <PropertyGroup>

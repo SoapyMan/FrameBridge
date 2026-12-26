@@ -2,18 +2,82 @@ using System.Diagnostics;
 
 namespace FrameBridge;
 
-// Tells in the terminal what the tray and the banners show on Windows.
-sealed class ConsoleShell : IShell, IIndicator
+// The tray icon with its menu, where the desktop has a tray. The windows and
+// the banners that Windows has are lines in the terminal so far.
+sealed class ConsoleShell : IShell, IIndicator, IDisposable
 {
+    readonly SynchronizationContext ui_;
+    readonly Action exit_;
+    Bridge? bridge_;
+    SessionBus? bus_;
+    Tray? tray_;
     string status_ = "";
 
-    public Bridge? Bridge { get; set; }
+    public ConsoleShell(SynchronizationContext ui, Action exit) => (ui_, exit_) = (ui, exit);
+
+    // Before Bridge.Start().
+    public void Attach(Bridge bridge)
+    {
+        bridge_ = bridge;
+        bus_ = SessionBus.Open();
+        if (bus_ == null)
+        {
+            return;
+        }
+        try
+        {
+            var tray = new Tray(bus_, ui_, State(bridge), Update);
+            bus_.Start();
+            tray.Register();
+            tray_ = tray;
+        }
+        catch (IOException error)
+        {
+            Log.Write("tray: " + error.Message);
+        }
+    }
+
+    // As on Windows, but for the windows that aren't here yet.
+    TrayState State(Bridge bridge)
+    {
+        var settings = bridge.Settings;
+        var capturing = bridge.Capturing;
+        var shell = capturing ? HeadsetIcon.Capturing : bridge.Connected ? HeadsetIcon.Online : HeadsetIcon.Offline;
+        var (percent, color) = bridge.Battery is { } battery
+            ? (battery.Percent, HeadsetIcon.TextColor(battery, bridge.BatteryLowPercent, bridge.BatteryVeryLowPercent)) : (-1, default);
+        return new TrayState(shell, percent, color, bridge.TipText, new TrayItem[]
+        {
+            new(bridge.StatusText, Enabled: false),
+            new(""),
+            new(Ui.T(capturing ? "menu.capture.stop" : "menu.capture.start"), () => bridge.SetCapture(!bridge.Capturing),
+                bridge.Connected || capturing, capturing, settings.CaptureHotkey),
+            new(Ui.T("menu.mouse_vr"), () => bridge.SetMouseInVr(!settings.MouseInVr), true, settings.MouseInVr, settings.MouseVrHotkey),
+            new(Ui.T("menu.sleep"), bridge.SleepFrame, bridge.Connected && bridge.HeadsetOff), // never in front of someone's eyes
+            new(""),
+            new(Ui.T("menu.reconnect"), bridge.Link.Reconnect),
+            new(""),
+            new(Ui.T("menu.exit"), exit_),
+        });
+    }
+
+    // After the Bridge.
+    public void Dispose()
+    {
+        tray_ = null;
+        bus_?.Dispose();
+    }
+
     public IIndicator Indicator => this;
     public IndicatorPosition Position { get; set; }
 
     public void Update()
     {
-        if (Bridge is { } bridge && bridge.StatusText != status_)
+        if (bridge_ is not { } bridge)
+        {
+            return;
+        }
+        tray_?.Show(State(bridge));
+        if (bridge.StatusText != status_)
         {
             status_ = bridge.StatusText;
             Say(status_);
@@ -32,7 +96,19 @@ sealed class ConsoleShell : IShell, IIndicator
     static void Say(string text) => Console.WriteLine($"{DateTime.Now:HH:mm:ss}  {text}");
     static void Say(string title, string detail) => Say(detail.Length > 0 ? title + ". " + detail : title);
 
-    public void Notify(string title, string text, int milliseconds, bool warning) => Say(text);
+    public void Notify(string title, string text, int milliseconds, bool warning)
+    {
+        Say(text);
+        // Its text may hold markup, which ours isn't.
+        var plain = text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+        var icon = HeadsetIcon.Render(warning ? HeadsetIcon.Capturing : HeadsetIcon.Online, -1, default, 64);
+        bus_?.Call("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
+                   "susssasa{sv}i", "FrameBridge", 0, "", title, plain, Array.Empty<string>(), new[]
+                   {
+                       new object[] { "image-data", new Variant("(iiibiiay)", new object[] { 64, 64, 64 * 4, true, 8, 4, icon.Pixels }) },
+                   }, milliseconds);
+    }
+
     public void ShowCapturing(string title, string detail) => Say(title, detail);
     public void ShowMessage(string title, string detail, int milliseconds, BannerKind kind) => Say(title, detail);
     public void Clear() { }
@@ -46,7 +122,7 @@ sealed class ConsoleShell : IShell, IIndicator
     }
 
     public void SetAutostart(bool on) { }
-    public void LanguageChanged() { }
+    public void LanguageChanged() => Update();
 }
 
 // "Set up the Frame…" as questions in the terminal.

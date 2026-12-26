@@ -35,14 +35,14 @@ static class Program
     static int Run(UiLoop loop, Settings settings)
     {
         Log.Write("FrameBridge started");
-        var shell = new ConsoleShell();
+        using var shell = new ConsoleShell(loop, loop.Stop);
         var platform = new LinuxPlatform(loop, settings);
         settings.CaptureHotkey = Usable(settings.CaptureHotkey, Settings.DefaultCaptureHotkey, platform);
         settings.MouseVrHotkey = Usable(settings.MouseVrHotkey, Settings.DefaultMouseVrHotkey, platform);
         shell.ShowHotkeys(settings);
         using (var bridge = new Bridge(settings, platform, shell, loop))
         {
-            shell.Bridge = bridge;
+            shell.Attach(bridge);
             bridge.Start();
             loop.Run();
         }

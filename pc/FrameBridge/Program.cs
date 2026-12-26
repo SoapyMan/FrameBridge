@@ -51,7 +51,7 @@ static class Program
                 new(20, BatteryState.Discharging, false), new(8, BatteryState.Discharging, false),
                 new(37, BatteryState.Charging, true), new(100, BatteryState.Full, true),
             };
-            Color[] shells = { TrayIcon.Offline, TrayIcon.Online, TrayIcon.Capturing };
+            Rgb[] shells = { HeadsetIcon.Offline, HeadsetIcon.Online, HeadsetIcon.Capturing };
             int[] sizes = { 16, 20, 24, 32 };
             using var sheet = new Bitmap(levels.Length * 110, sizes.Length * shells.Length * 70);
             using var g = Graphics.FromImage(sheet);

@@ -36,7 +36,8 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Check the core's rules
-        run: dotnet run --project pc/Tests
+        # On Linux with a session bus of its own, for the tray.
+        run: ${{ runner.os == 'Linux' && 'dbus-run-session --' || '' }} dotnet run --project pc/Tests
       - name: Build the version for Linux
         if: runner.os == 'Linux'
         run: |
