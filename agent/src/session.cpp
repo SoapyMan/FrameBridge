@@ -263,7 +263,8 @@ void Session::apply_settings(const std::string& lines) {
 }
 
 bool Session::dispatch(unsigned type, const unsigned char* payload, std::uint32_t length) {
-    if (taken_ && (type == FBR_KEY || type == FBR_MOUSE_MOVE || type == FBR_MOUSE_WHEEL || type == FBR_MOUSE_BUTTON)) {
+    if (taken_ && (type == FBR_KEY || type == FBR_MOUSE_MOVE || type == FBR_MOUSE_WHEEL || type == FBR_MOUSE_BUTTON ||
+                   (type == FBR_BANNER && length > 0))) { // it says that this PC captures
         return true;
     }
     switch (type) {

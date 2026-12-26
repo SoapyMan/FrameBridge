@@ -56,9 +56,11 @@ bool complete_png(const std::string& data) {
 
 vr::IVRSystem* system_of(void* p) { return static_cast<vr::IVRSystem*>(p); }
 
+// SteamVR gives a name to one program only, and each PC has an agent of its own.
+std::string own_key(const char* key) { return std::string(key) + '.' + std::to_string(::getpid()); }
 } // namespace
 
-VrKeyboard::VrKeyboard(const char* banner_key) : banner_key_(banner_key) {}
+VrKeyboard::VrKeyboard(const char* banner_key) : banner_key_(own_key(banner_key)) {}
 
 VrKeyboard::~VrKeyboard() {
     remove_screenshot_files();
@@ -173,7 +175,7 @@ void VrKeyboard::apply_banner() {
         return;
     }
     if (!banner_) {
-        const auto error = overlay->CreateOverlay(banner_key_, "FrameBridge", &banner_);
+        const auto error = overlay->CreateOverlay(banner_key_.c_str(), "FrameBridge", &banner_);
         if (error != vr::VROverlayError_None) {
             std::cerr << "framebridge-agent: no banner in VR: " << overlay->GetOverlayErrorNameFromEnum(error)
                       << '\n';
@@ -280,7 +282,7 @@ bool VrKeyboard::show_backdrop() {
     if (!overlay || !applications || error != vr::VRInitError_None || applications->GetCurrentSceneProcessId() != 0) {
         return false;
     }
-    if (overlay->CreateOverlay(backdrop_key, "FrameBridge", &backdrop_) != vr::VROverlayError_None) {
+    if (overlay->CreateOverlay(own_key(backdrop_key).c_str(), "FrameBridge", &backdrop_) != vr::VROverlayError_None) {
         backdrop_ = 0;
         return false;
     }

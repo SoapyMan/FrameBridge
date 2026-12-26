@@ -95,7 +95,7 @@ class VrKeyboard {
     bool worn_changed_{};
     int activity_{-1};
     double next_worn_check_{};
-    const char* banner_key_;
+    std::string banner_key_;
     std::uint64_t banner_{};             // our overlay, 0 until made
     std::vector<unsigned char> banner_rgba_; // empty: hidden
     int banner_width_{}, banner_height_{};
