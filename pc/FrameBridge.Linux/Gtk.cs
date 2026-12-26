@@ -7,7 +7,8 @@ namespace FrameBridge;
 // Loaded when the first window opens. Only the UI thread calls it.
 static class Gtk
 {
-    const string Library = "libgtk-3.so.0", Gdk = "libgdk-3.so.0", GObject = "libgobject-2.0.so.0", GLib = "libglib-2.0.so.0";
+    const string Library = "libgtk-3.so.0", Gdk = "libgdk-3.so.0", GObject = "libgobject-2.0.so.0", GLib = "libglib-2.0.so.0",
+                 Cairo = "libcairo.so.2", Layer = "libgtk-layer-shell.so.0";
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void Signal(IntPtr widget, IntPtr data);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int EventSignal(IntPtr widget, IntPtr happened, IntPtr data);
@@ -35,6 +36,10 @@ static class Gtk
     [DllImport(GObject)] static extern nuint g_signal_connect_data(IntPtr widget, [MarshalAs(UnmanagedType.LPUTF8Str)] string signal, Delegate handler, IntPtr data, IntPtr noFree, int flags);
 
     [DllImport(Library)] public static extern IntPtr gtk_window_new(int type);
+    [DllImport(Library)] public static extern void gtk_window_move(IntPtr window, int x, int y);
+    [DllImport(Library)] public static extern void gtk_widget_hide(IntPtr widget);
+    [DllImport(Library)] public static extern void gtk_style_context_remove_class(IntPtr style, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+    [DllImport(Gdk)] public static extern void gdk_window_raise(IntPtr window);
     [DllImport(Library)] public static extern void gtk_window_set_title(IntPtr window, [MarshalAs(UnmanagedType.LPUTF8Str)] string title);
     [DllImport(Library)] public static extern void gtk_window_set_resizable(IntPtr window, int on);
     [DllImport(Library)] public static extern void gtk_window_set_position(IntPtr window, int position);
@@ -107,13 +112,60 @@ static class Gtk
     [DllImport(Gdk)] static extern int gdk_seat_grab(IntPtr seat, IntPtr window, int capabilities, int ownerEvents, IntPtr noCursor, IntPtr noEvent, IntPtr noPrepare, IntPtr noData);
     [DllImport(Gdk)] static extern void gdk_seat_ungrab(IntPtr seat);
 
+    [DllImport(Gdk)] static extern IntPtr gdk_display_get_default();
+    [DllImport(Gdk)] static extern IntPtr gdk_seat_get_pointer(IntPtr seat);
+    [DllImport(Gdk)] static extern void gdk_device_get_position(IntPtr device, IntPtr noScreen, out int x, out int y);
+    [DllImport(Gdk)] static extern IntPtr gdk_display_get_monitor_at_point(IntPtr display, int x, int y);
+    [DllImport(Gdk)] static extern void gdk_monitor_get_workarea(IntPtr monitor, out Area area);
+    [DllImport(Gdk)] static extern int gdk_screen_is_composited(IntPtr screen);
+    [DllImport(Gdk)] static extern IntPtr gdk_screen_get_rgba_visual(IntPtr screen);
+    [DllImport(Library)] static extern void gtk_widget_set_visual(IntPtr widget, IntPtr visual);
+    [DllImport(Library)] static extern void gtk_widget_get_preferred_size(IntPtr widget, IntPtr noMinimum, out Size natural);
+    [DllImport(Gdk)] static extern void gdk_window_input_shape_combine_region(IntPtr window, IntPtr region, int x, int y);
+    [DllImport(GObject)] static extern IntPtr g_type_name_from_instance(IntPtr item);
+    [DllImport(Cairo)] static extern IntPtr cairo_region_create();
+    [DllImport(Cairo)] static extern void cairo_region_destroy(IntPtr region);
+
+    // Windows above all others on Wayland, a library of its own.
+    [DllImport(Layer)] static extern int gtk_layer_is_supported();
+    [DllImport(Layer)] public static extern void gtk_layer_init_for_window(IntPtr window);
+    [DllImport(Layer)] public static extern void gtk_layer_set_namespace(IntPtr window, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+    [DllImport(Layer)] public static extern void gtk_layer_set_layer(IntPtr window, int layer);
+    [DllImport(Layer)] public static extern void gtk_layer_set_anchor(IntPtr window, int edge, int on);
+    [DllImport(Layer)] public static extern void gtk_layer_set_margin(IntPtr window, int edge, int pixels);
+    public const int LayerOverlay = 3, LayerRight = 1, LayerTop = 2, LayerBottom = 3;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Area
+    {
+        public int X, Y, Width, Height;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Size
+    {
+        public int Width, Height;
+    }
+
     public const int Horizontal = 0, Vertical = 1, AlignStart = 1, AlignEnd = 2;
     const int KeyboardCapability = 8;
 
     // Choices open as a list below their box. As a menu over it, GTK's way,
     // they are cut off on Wayland, between arrows for scrolling (KWin 6.8,
     // GTK 3.24), and in Breeze hardly differ from the window behind.
-    const string Style = "combobox { -GtkComboBox-appears-as-list: 1; }";
+    // The banner has the colors it has on Windows, whatever the theme.
+    const string Style = """
+        combobox { -GtkComboBox-appears-as-list: 1; }
+        window.framebridge-banner { background: none; }
+        window.framebridge-banner > box { padding: 8px 16px 8px 22px; border-radius: 10px; background-color: rgba(32, 33, 36, 0.93); }
+        window.framebridge-banner.plain > box { border-radius: 0; background-color: rgb(32, 33, 36); }
+        window.framebridge-banner > box.capture { background-image: linear-gradient(to right, rgb(240, 130, 20) 6px, transparent 6px); }
+        window.framebridge-banner > box.released { background-image: linear-gradient(to right, rgb(50, 170, 90) 6px, transparent 6px); }
+        window.framebridge-banner > box.message { background-image: linear-gradient(to right, rgb(40, 120, 220) 6px, transparent 6px); }
+        window.framebridge-banner label { text-shadow: none; }
+        window.framebridge-banner label.title { color: white; font-size: 13pt; font-weight: 600; }
+        window.framebridge-banner label.detail { color: rgb(200, 200, 205); font-size: 9.5pt; }
+        """;
     const uint AboveTheme = 600; // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION
 
     // GtkTextIter: ours to hold, GTK's to fill.
@@ -225,6 +277,64 @@ static class Gtk
         gtk_text_buffer_get_end_iter(buffer, ref end);
         gtk_text_buffer_insert(buffer, ref end, text, -1);
         gtk_text_view_scroll_to_iter(view, ref end, 0, 0, 0, 0);
+    }
+
+    // --- the banner over other windows ----------------------------------------
+
+    public static bool OnWayland => Marshal(g_type_name_from_instance(gdk_display_get_default())).Contains("Wayland");
+
+    // False where the desktop has no layers, or the library isn't installed.
+    public static bool LayersSupported()
+    {
+        try
+        {
+            return gtk_layer_is_supported() != 0;
+        }
+        catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException)
+        {
+            Log.Write("banner: no " + Layer + ", " + error.GetType().Name);
+            return false;
+        }
+    }
+
+    public static void AddClass(IntPtr widget, string name) => gtk_style_context_add_class(gtk_widget_get_style_context(widget), name);
+
+    // Whether what the window doesn't draw can show what is behind it.
+    public static bool SeeThrough(IntPtr window)
+    {
+        var screen = gdk_screen_get_default();
+        var visual = gdk_screen_get_rgba_visual(screen);
+        if (gdk_screen_is_composited(screen) == 0 || visual == IntPtr.Zero)
+        {
+            return false;
+        }
+        gtk_widget_set_visual(window, visual);
+        return true;
+    }
+
+    // The mouse has nothing to touch in it. For a window that is shown: from
+    // before that GTK keeps no such shape.
+    public static void LetClicksThrough(IntPtr window)
+    {
+        var nothing = cairo_region_create();
+        gdk_window_input_shape_combine_region(gtk_widget_get_window(window), nothing, 0, 0);
+        cairo_region_destroy(nothing);
+    }
+
+    public static (int Width, int Height) PreferredSize(IntPtr widget)
+    {
+        gtk_widget_get_preferred_size(widget, IntPtr.Zero, out var size);
+        return (size.Width, size.Height);
+    }
+
+    // The screen the mouse is on, without panels. For X11: Wayland tells
+    // nobody where the mouse is.
+    public static Area AreaAtPointer()
+    {
+        var display = gdk_display_get_default();
+        gdk_device_get_position(gdk_seat_get_pointer(gdk_display_get_default_seat(display)), IntPtr.Zero, out var x, out var y);
+        gdk_monitor_get_workarea(gdk_display_get_monitor_at_point(display, x, y), out var area);
+        return area;
     }
 
     // For a text with markup.

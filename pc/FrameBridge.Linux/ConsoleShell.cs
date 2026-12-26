@@ -2,8 +2,8 @@ using System.Diagnostics;
 
 namespace FrameBridge;
 
-// The tray icon with its menu, where the desktop has a tray, and the windows.
-// The banners that Windows has are lines in the terminal so far.
+// The tray icon with its menu, where the desktop has a tray, the windows and
+// the banner. What they say is in the terminal too.
 sealed class ConsoleShell : IShell, IIndicator, IDisposable
 {
     readonly UiLoop ui_;
@@ -14,8 +14,13 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
     string status_ = "";
     SettingsWindow? settingsWindow_;
     SetupWindow? setupWindow_;
+    readonly CaptureBanner banner_;
 
-    public ConsoleShell(UiLoop ui, Action exit) => (ui_, exit_) = (ui, exit);
+    public ConsoleShell(UiLoop ui, Action exit)
+    {
+        (ui_, exit_) = (ui, exit);
+        banner_ = new CaptureBanner(ui, SendNotification);
+    }
 
     // Before Bridge.Start().
     public void Attach(Bridge bridge)
@@ -92,7 +97,11 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
     }
 
     public IIndicator Indicator => this;
-    public IndicatorPosition Position { get; set; }
+    public IndicatorPosition Position
+    {
+        get => banner_.Position;
+        set => banner_.Position = value;
+    }
 
     public void Update()
     {
@@ -124,6 +133,11 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
     public void Notify(string title, string text, int milliseconds, bool warning)
     {
         Say(text);
+        SendNotification(title, text, milliseconds, warning);
+    }
+
+    void SendNotification(string title, string text, int milliseconds, bool warning)
+    {
         // Its text may hold markup, which ours isn't.
         var plain = text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
         var icon = HeadsetIcon.Render(warning ? HeadsetIcon.Capturing : HeadsetIcon.Online, -1, default, 64);
@@ -134,9 +148,19 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
                    }, milliseconds);
     }
 
-    public void ShowCapturing(string title, string detail) => Say(title, detail);
-    public void ShowMessage(string title, string detail, int milliseconds, BannerKind kind) => Say(title, detail);
-    public void Clear() { }
+    public void ShowCapturing(string title, string detail)
+    {
+        Say(title, detail);
+        banner_.ShowCapturing(title, detail);
+    }
+
+    public void ShowMessage(string title, string detail, int milliseconds, BannerKind kind)
+    {
+        Say(title, detail);
+        banner_.ShowMessage(title, detail, milliseconds, kind);
+    }
+
+    public void Clear() => banner_.Clear();
 
     public void OpenSetup()
     {

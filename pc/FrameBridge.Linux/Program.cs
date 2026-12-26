@@ -10,6 +10,12 @@ static class Program
         {
             return PreviewSettings();
         }
+        if (args.Length == 1 && args[0] == "--indicator-preview")
+        {
+            var preview = Settings.Load();
+            Ui.Load(preview.UiLanguage);
+            return CaptureBanner.Preview(preview);
+        }
         if (args.Length > 1 || (args.Length == 1 && args[0] != "--setup"))
         {
             Console.Error.WriteLine("usage: FrameBridge [--setup]");
