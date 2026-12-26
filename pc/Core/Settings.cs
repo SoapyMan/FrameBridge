@@ -47,7 +47,7 @@ sealed class Settings
     public double MouseSensitivity { get; set; } = 1.0;
     // The mouse aims a laser at the SteamVR dashboard and overlays, where
     // FrameBridge's SteamVR driver is installed; off, it moves the system
-    // pointer as without the driver.
+    // pointer as without the driver. Each capture of the mouse turns it on.
     public bool MouseInVr { get; set; } = true;
     // Turns Mouse in VR on and off, capturing or not; empty for none.
     public string MouseVrHotkey { get; set; } = DefaultMouseVrHotkey;

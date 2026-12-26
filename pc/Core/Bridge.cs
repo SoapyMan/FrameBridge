@@ -386,15 +386,20 @@ sealed class Bridge : ISettingsActions, IDisposable
 
     public void PauseHotkeys(bool paused) => keys_.HotkeysPaused = paused;
 
-    public void SetMouseInVr(bool on)
+    void SwitchMouse(bool inVr)
     {
-        settings_.MouseInVr = on;
+        settings_.MouseInVr = inVr;
         settings_.Save();
-        Log.Write(on ? "mouse in VR on" : "mouse in VR off");
+        Log.Write(inVr ? "mouse in VR on" : "mouse in VR off");
         link_.Send(Protocol.SettingsFrame(new[]
         {
-            new KeyValuePair<string, string>("mouse", Settings.MouseName(on)),
+            new KeyValuePair<string, string>("mouse", Settings.MouseName(inVr)),
         }));
+    }
+
+    public void SetMouseInVr(bool on)
+    {
+        SwitchMouse(on);
         if (settings_.VrBanner)
         {
             var picture = VrBanner.Render(Ui.T(on ? "banner.mouse_vr.on" : "banner.mouse_vr.off"),
@@ -785,6 +790,13 @@ sealed class Bridge : ISettingsActions, IDisposable
             // The Frame starts in the language the PC is typing now.
             layout_ = platform_.Layouts.Current();
             SendLayout();
+            // And with the laser, whatever the last capture ended with: the
+            // system pointer may have no window to show in, and in that mode
+            // the mouse has no way to open the dashboard.
+            if (settings_.CaptureMouse && !automatic && !settings_.MouseInVr)
+            {
+                SwitchMouse(true);
+            }
         }
         else if (layout_ is { } layout)
         {
