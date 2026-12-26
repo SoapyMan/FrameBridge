@@ -19,7 +19,7 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
     public ConsoleShell(UiLoop ui, Action exit)
     {
         (ui_, exit_) = (ui, exit);
-        banner_ = new CaptureBanner(ui, SendNotification);
+        banner_ = new CaptureBanner(ui, (title, text, milliseconds, warning) => SendNotification(bus_, title, text, milliseconds, warning));
     }
 
     // Before Bridge.Start().
@@ -133,15 +133,15 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
     public void Notify(string title, string text, int milliseconds, bool warning)
     {
         Say(text);
-        SendNotification(title, text, milliseconds, warning);
+        SendNotification(bus_, title, text, milliseconds, warning);
     }
 
-    void SendNotification(string title, string text, int milliseconds, bool warning)
+    public static void SendNotification(SessionBus? bus, string title, string text, int milliseconds, bool warning)
     {
         // Its text may hold markup, which ours isn't.
         var plain = text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
         var icon = HeadsetIcon.Render(warning ? HeadsetIcon.Capturing : HeadsetIcon.Online, -1, default, 64);
-        bus_?.Call("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
+        bus?.Call("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
                    "susssasa{sv}i", "FrameBridge", 0, "", title, plain, Array.Empty<string>(), new[]
                    {
                        new object[] { "image-data", new Variant("(iiibiiay)", new object[] { 64, 64, 64 * 4, true, 8, 4, icon.Pixels }) },

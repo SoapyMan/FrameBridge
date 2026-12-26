@@ -169,15 +169,37 @@ sealed class CaptureBanner : IIndicator
         }
     }
 
-    // `--indicator-preview`: the banner as while capturing, then as after it.
+    // `--indicator-preview`: the banner as while capturing, then as after it,
+    // or the notifications in their place.
     public static int Preview(Settings settings)
     {
         var loop = new UiLoop();
-        var banner = new CaptureBanner(loop, (title, detail, _, _) => Console.WriteLine(title + ". " + detail)) { Position = settings.IndicatorPosition };
-        var (title, detail) = Bridge.CapturingText(settings.CaptureHotkey, settings.CaptureMouse, "RU");
-        banner.ShowCapturing(title, detail);
+        using var bus = SessionBus.Open();
+        void Notify(string title, string text, int milliseconds, bool warning) =>
+            ConsoleShell.SendNotification(bus, title, text, milliseconds, warning);
+        var banner = new CaptureBanner(loop, Notify) { Position = settings.IndicatorPosition };
+        var hotkey = settings.CaptureHotkey;
+        var notifications = settings.CaptureIndicator == IndicatorMode.Notification;
+        if (notifications)
+        {
+            Notify("FrameBridge", Ui.T(settings.CaptureMouse ? "notify.keyboard_mouse" : "notify.keyboard", hotkey), 3000, false);
+        }
+        else
+        {
+            var (title, detail) = Bridge.CapturingText(hotkey, settings.CaptureMouse, "RU");
+            banner.ShowCapturing(title, detail);
+        }
         using var released = new UiTimer(loop, TimeSpan.FromSeconds(4), () =>
-            banner.ShowMessage(Ui.T("banner.released"), Ui.T("banner.released.detail", settings.CaptureHotkey), 1500, BannerKind.Released));
+        {
+            if (notifications)
+            {
+                Notify("FrameBridge", Ui.T("notify.released"), 1500, false);
+            }
+            else
+            {
+                banner.ShowMessage(Ui.T("banner.released"), Ui.T("banner.released.detail", hotkey), 1500, BannerKind.Released);
+            }
+        });
         using var end = new UiTimer(loop, TimeSpan.FromSeconds(7), loop.Stop);
         released.Start();
         end.Start();
