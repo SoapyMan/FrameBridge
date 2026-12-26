@@ -55,7 +55,8 @@ static class FrameDiscovery
             using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
             socket.ExclusiveAddressUse = false;
             socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-            socket.Bind(new IPEndPoint(local, 5353));
+            // Not to `local`: Linux gives a socket bound to one address no multicast.
+            socket.Bind(new IPEndPoint(IPAddress.Any, 5353));
             socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(Group, local));
             socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, local.GetAddressBytes());
             socket.SendTo(Query(), new IPEndPoint(Group, 5353));
