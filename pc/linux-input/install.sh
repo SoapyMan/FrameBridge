@@ -5,11 +5,15 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 binary=/usr/local/libexec/framebridge-input
 units=/etc/systemd/system
+rules=/etc/udev/rules.d/70-framebridge-input.rules
+group=framebridge-uinput # see the rules
 
 if [ "${1:-}" = --remove ]; then
     sudo systemctl disable --now framebridge-input.socket framebridge-input.service 2>/dev/null || true
-    sudo rm -f "$binary" "$units/framebridge-input.socket" "$units/framebridge-input.service"
+    sudo rm -f "$binary" "$units/framebridge-input.socket" "$units/framebridge-input.service" "$rules"
     sudo systemctl daemon-reload
+    sudo udevadm control --reload
+    if getent group "$group" >/dev/null; then sudo groupdel "$group"; fi
     echo "framebridge-input is removed."
     exit 0
 fi
@@ -34,6 +38,14 @@ cmake --build "$build"
 sed "s|@BINARY@|$binary|" "$here/framebridge-input.service.in" > "$build/framebridge-input.service"
 sudo install -D -m 755 "$build/framebridge-input" "$binary"
 sudo install -m 644 "$here/framebridge-input.socket" "$build/framebridge-input.service" "$units/"
+sudo install -D -m 644 "$here/70-framebridge-input.rules" "$rules"
+if ! getent group "$group" >/dev/null; then sudo groupadd --system "$group"; fi
+sudo modprobe uinput || true
+sudo udevadm control --reload
+# The rights that other rules gave the desktop's user keep ours from counting;
+# udev gives those anew.
+if command -v setfacl >/dev/null; then sudo setfacl -b /dev/uinput || true; fi
+sudo udevadm trigger --settle /sys/class/misc/uinput || true
 sudo systemctl daemon-reload
 sudo systemctl stop framebridge-input.service
 sudo systemctl enable framebridge-input.socket

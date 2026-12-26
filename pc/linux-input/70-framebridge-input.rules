@@ -1,0 +1,4 @@
+# The volume keys pressed while capturing go back to the desktop through a
+# virtual keyboard, which framebridge-input alone may make: nobody else is in
+# this group. SELinux keeps systemd from opening the device for it.
+KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="framebridge-uinput", MODE="0660", OPTIONS+="static_node=uinput"

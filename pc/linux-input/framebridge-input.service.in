@@ -8,11 +8,10 @@ ExecStart=@BINARY@
 Nice=-10
 # Not root: a user of its own that may read input devices and nothing else.
 DynamicUser=yes
-SupplementaryGroups=input
+SupplementaryGroups=input framebridge-uinput
 DevicePolicy=closed
 DeviceAllow=char-input rw
 DeviceAllow=/dev/uinput rw
-OpenFile=/dev/uinput:uinput:graceful
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict

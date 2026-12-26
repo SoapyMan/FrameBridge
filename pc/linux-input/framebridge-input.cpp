@@ -88,8 +88,8 @@ class Service {
   public:
     // `only`: for the tests, the one device used; `refuse` then stands for
     // the check of the user.
-    Service(int listener, int uinput, std::string only, bool refuse)
-        : listener_(listener), only_(std::move(only)), refuse_(refuse), uinput_(uinput) {
+    Service(int listener, std::string only, bool refuse)
+        : listener_(listener), only_(std::move(only)), refuse_(refuse) {
         static const libinput_interface interface{
             [](const char* path, int flags, void* data) { return static_cast<Service*>(data)->open(path, flags); },
             [](int fd, void* data) {
@@ -147,7 +147,6 @@ class Service {
     Clock::time_point heard_{};
     Clock::time_point checked_{};
     std::set<int> down_; // keys and buttons the program knows as pressed
-    int uinput_;         // from systemd, or our own once needed
     int media_{-1};      // the keyboard for return_key
 };
 
@@ -539,13 +538,10 @@ void Service::on_event(libinput_event* event) {
 // Types a volume key and the like for the desktop, on a keyboard of its own.
 void Service::return_key(int code, bool down) {
     if (media_ < 0) {
-        if (uinput_ < 0) {
-            uinput_ = ::open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
-        }
-        if (uinput_ < 0) {
+        media_ = ::open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC); // through a group, see the udev rules
+        if (media_ < 0) {
             return;
         }
-        media_ = uinput_;
         ::ioctl(media_, UI_SET_EVBIT, EV_KEY);
         for (int key = 0; key < KEY_MAX; ++key) {
             if (may_return(key)) {
@@ -606,7 +602,7 @@ int main(int argc, char** argv) {
     // --test <socket> <device> [refuse]: serves on a socket of its own, with
     // that device only, and refuses to capture it if told so. Needs the rights to it, so it gives nobody any.
     std::string only;
-    int listener = -1, uinput = -1;
+    int listener = -1;
     if (argc >= 4 && std::strcmp(argv[1], "--test") == 0) {
         only = argv[3];
         sockaddr_un address{};
@@ -617,12 +613,8 @@ int main(int argc, char** argv) {
             std::cerr << "framebridge-input: no socket\n";
             return 1;
         }
-    } else if (argc == 1) {
-        char** names = nullptr; // each allocated, as the list; needed only here
-        const int count = sd_listen_fds_with_names(1, &names);
-        for (int i = 0; i < count; ++i) {
-            (std::strcmp(names[i], "uinput") == 0 ? uinput : listener) = SD_LISTEN_FDS_START + i;
-        }
+    } else if (argc == 1 && sd_listen_fds(1) == 1) {
+        listener = SD_LISTEN_FDS_START;
     }
     if (listener >= 0) {
         ::fcntl(listener, F_SETFL, O_NONBLOCK);
@@ -631,7 +623,7 @@ int main(int argc, char** argv) {
         return 64;
     }
     try {
-        return Service(listener, uinput, only, argc == 5).run();
+        return Service(listener, only, argc == 5).run();
     } catch (const std::exception& error) {
         std::cerr << "framebridge-input: " << error.what() << '\n';
         return 1;
