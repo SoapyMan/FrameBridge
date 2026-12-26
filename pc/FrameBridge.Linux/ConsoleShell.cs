@@ -2,9 +2,8 @@ using System.Diagnostics;
 
 namespace FrameBridge;
 
-// The tray icon with its menu, where the desktop has a tray, and the settings
-// window. The setup window and the banners that Windows has are lines in the
-// terminal so far.
+// The tray icon with its menu, where the desktop has a tray, and the windows.
+// The banners that Windows has are lines in the terminal so far.
 sealed class ConsoleShell : IShell, IIndicator, IDisposable
 {
     readonly UiLoop ui_;
@@ -14,6 +13,7 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
     Tray? tray_;
     string status_ = "";
     SettingsWindow? settingsWindow_;
+    SetupWindow? setupWindow_;
 
     public ConsoleShell(UiLoop ui, Action exit) => (ui_, exit_) = (ui, exit);
 
@@ -39,7 +39,7 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
         }
     }
 
-    // As on Windows, but for the setup window that isn't here yet.
+    // As on Windows.
     TrayState State(Bridge bridge)
     {
         var settings = bridge.Settings;
@@ -57,6 +57,7 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
             new(Ui.T("menu.sleep"), bridge.SleepFrame, bridge.Connected && bridge.HeadsetOff), // never in front of someone's eyes
             new(""),
             new(Ui.T("menu.preferences"), ShowSettings),
+            new(Ui.T("menu.setup"), OpenSetup),
             new(Ui.T("menu.reconnect"), bridge.Link.Reconnect),
             new(""),
             new(Ui.T("menu.exit"), exit_),
@@ -136,12 +137,46 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
     public void ShowCapturing(string title, string detail) => Say(title, detail);
     public void ShowMessage(string title, string detail, int milliseconds, BannerKind kind) => Say(title, detail);
     public void Clear() { }
-    public void OpenSetup() => Say("FrameBridge --setup");
+
+    public void OpenSetup()
+    {
+        if (bridge_ is not { } bridge)
+        {
+            return;
+        }
+        if (setupWindow_ != null)
+        {
+            setupWindow_.Present();
+            return;
+        }
+        if (!Gtk.Start(ui_))
+        {
+            Say("FrameBridge --setup"); // no GTK 3: in a terminal, then
+            return;
+        }
+        setupWindow_ = new SetupWindow(bridge.Settings, bridge.Link, ui_);
+        setupWindow_.Closed += changed =>
+        {
+            setupWindow_ = null;
+            if (changed)
+            {
+                bridge.Link.Reconnect();
+            }
+            Update();
+        };
+    }
 
     public bool OfferSetup(string messageKey)
     {
+        if (setupWindow_ != null)
+        {
+            return false;
+        }
         Say(Ui.T(messageKey));
-        OpenSetup();
+        if (!Gtk.Start(ui_) || Gtk.Ask(IntPtr.Zero, Ui.T(messageKey)))
+        {
+            OpenSetup();
+        }
         return true;
     }
 

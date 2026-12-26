@@ -16,6 +16,16 @@ static class Gtk
     [DllImport(Library)] static extern int gtk_init_check(IntPtr noCount, IntPtr noArguments);
     [DllImport(Library)] static extern void gtk_main();
     [DllImport(Library)] static extern void gtk_main_quit();
+    [DllImport(Library)] static extern uint gtk_main_level();
+    [DllImport(Library)] static extern IntPtr gtk_text_view_get_buffer(IntPtr view);
+    [DllImport(Library)] static extern void gtk_text_buffer_get_end_iter(IntPtr buffer, ref TextPlace place);
+    [DllImport(Library)] static extern void gtk_text_buffer_insert(IntPtr buffer, ref TextPlace place, [MarshalAs(UnmanagedType.LPUTF8Str)] string text, int length);
+    [DllImport(Library)] static extern int gtk_text_view_scroll_to_iter(IntPtr view, ref TextPlace place, double margin, int align, double x, double y);
+    [DllImport(Library)] static extern IntPtr gtk_message_dialog_new(IntPtr parent, int flags, int type, int buttons, IntPtr noFormat);
+    [DllImport(Library)] static extern void gtk_message_dialog_set_markup(IntPtr dialog, [MarshalAs(UnmanagedType.LPUTF8Str)] string markup);
+    [DllImport(Library)] static extern int gtk_dialog_run(IntPtr dialog);
+    [DllImport(Library)] static extern void gtk_dialog_set_default_response(IntPtr dialog, int answer);
+    [DllImport(Library)] static extern void gtk_dialog_response(IntPtr dialog, int answer);
     [DllImport(Library)] static extern IntPtr gtk_css_provider_new();
     [DllImport(Library)] static extern int gtk_css_provider_load_from_data(IntPtr provider, [MarshalAs(UnmanagedType.LPUTF8Str)] string css, nint length, IntPtr noError);
     [DllImport(Library)] static extern void gtk_style_context_add_provider_for_screen(IntPtr screen, IntPtr provider, uint priority);
@@ -53,6 +63,24 @@ static class Gtk
     [DllImport(Library)] public static extern void gtk_label_set_text(IntPtr label, [MarshalAs(UnmanagedType.LPUTF8Str)] string text);
     [DllImport(Library)] public static extern void gtk_label_set_width_chars(IntPtr label, int characters);
     [DllImport(Library)] public static extern void gtk_label_set_xalign(IntPtr label, float align);
+    [DllImport(Library)] public static extern void gtk_widget_set_valign(IntPtr widget, int align);
+    [DllImport(Library)] public static extern void gtk_widget_set_visible(IntPtr widget, int on);
+    [DllImport(Library)] public static extern IntPtr gtk_widget_get_style_context(IntPtr widget);
+    [DllImport(Library)] public static extern void gtk_style_context_add_class(IntPtr style, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+    [DllImport(Library)] public static extern void gtk_label_set_markup(IntPtr label, [MarshalAs(UnmanagedType.LPUTF8Str)] string markup);
+    [DllImport(Library)] public static extern void gtk_label_set_line_wrap(IntPtr label, int on);
+    [DllImport(Library)] public static extern void gtk_label_set_max_width_chars(IntPtr label, int characters);
+    [DllImport(Library)] public static extern IntPtr gtk_entry_new();
+    [DllImport(Library)] public static extern void gtk_entry_set_text(IntPtr entry, [MarshalAs(UnmanagedType.LPUTF8Str)] string text);
+    [DllImport(Library)] public static extern IntPtr gtk_entry_get_text(IntPtr entry);
+    [DllImport(Library)] public static extern void gtk_entry_set_width_chars(IntPtr entry, int characters);
+    [DllImport(Library)] public static extern IntPtr gtk_expander_new([MarshalAs(UnmanagedType.LPUTF8Str)] string title);
+    [DllImport(Library)] public static extern IntPtr gtk_scrolled_window_new(IntPtr noHorizontal, IntPtr noVertical);
+    [DllImport(Library)] public static extern void gtk_scrolled_window_set_shadow_type(IntPtr window, int type);
+    [DllImport(Library)] public static extern IntPtr gtk_text_view_new();
+    [DllImport(Library)] public static extern void gtk_text_view_set_editable(IntPtr view, int on);
+    [DllImport(Library)] public static extern void gtk_text_view_set_monospace(IntPtr view, int on);
+    [DllImport(Library)] public static extern void gtk_text_view_set_wrap_mode(IntPtr view, int mode);
     [DllImport(Library)] public static extern IntPtr gtk_button_new_with_label([MarshalAs(UnmanagedType.LPUTF8Str)] string text);
     [DllImport(Library)] public static extern void gtk_button_set_label(IntPtr button, [MarshalAs(UnmanagedType.LPUTF8Str)] string text);
     [DllImport(Library)] public static extern IntPtr gtk_check_button_new_with_label([MarshalAs(UnmanagedType.LPUTF8Str)] string text);
@@ -88,6 +116,12 @@ static class Gtk
     const string Style = "combobox { -GtkComboBox-appears-as-list: 1; }";
     const uint AboveTheme = 600; // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION
 
+    // GtkTextIter: ours to hold, GTK's to fill.
+    [StructLayout(LayoutKind.Sequential, Size = 128)]
+    struct TextPlace
+    {
+    }
+
     // Handlers as GTK knows them, for as long as their window is there.
     static readonly Dictionary<IntPtr, List<Delegate>> Handlers = new();
     static readonly Source Wake = _ =>
@@ -95,8 +129,9 @@ static class Gtk
         Guarded(() => drain_?.Invoke());
         return 0; // once
     };
+    static readonly Stack<IntPtr> Asking = new(); // open questions
     static Action? drain_;
-    static bool ready_;
+    static UiLoop? loop_;
 
     // False where there is no screen or no GTK. From then on `loop` runs
     // within GTK's own, also with no window open: the desktop keeps talking to
@@ -105,16 +140,16 @@ static class Gtk
     {
         try
         {
-            if (!ready_)
+            if (loop_ == null)
             {
                 g_set_prgname("framebridge"); // the window's name for the desktop, before it opens one
-                ready_ = gtk_init_check(IntPtr.Zero, IntPtr.Zero) != 0;
-                if (ready_)
+                if (gtk_init_check(IntPtr.Zero, IntPtr.Zero) != 0)
                 {
                     var style = gtk_css_provider_new();
                     gtk_css_provider_load_from_data(style, Style, -1, IntPtr.Zero);
                     gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), style, AboveTheme);
-                    loop.Post(_ => Run(loop), null);
+                    loop_ = loop;
+                    Run(loop);
                 }
             }
         }
@@ -122,22 +157,115 @@ static class Gtk
         {
             Log.Write("gtk: " + error.Message);
         }
-        return ready_;
+        return loop_ != null;
     }
 
     // Until `loop` is stopped.
-    static void Run(UiLoop loop) => loop.RunWithin(gtk_main, drain =>
+    static void Run(UiLoop loop) => loop.RunWithin(() =>
+    {
+        if (!loop.Stopped)
+        {
+            gtk_main();
+        }
+    }, drain =>
     {
         drain_ = () =>
         {
             drain();
             if (loop.Stopped)
             {
-                gtk_main_quit();
+                foreach (var question in Asking)
+                {
+                    gtk_dialog_response(question, Cancel);
+                }
+                if (gtk_main_level() > 0)
+                {
+                    gtk_main_quit();
+                }
             }
         };
         g_idle_add(Wake, IntPtr.Zero); // from any thread
     });
+
+    // --- windows and what is in them -------------------------------------------
+
+    // As large as what is in it.
+    public static IntPtr NewWindow(string title, int margin)
+    {
+        var window = gtk_window_new(0);
+        gtk_window_set_title(window, title);
+        gtk_window_set_resizable(window, 0);
+        gtk_window_set_position(window, 1); // the screen's middle, where the desktop leaves that to us
+        gtk_container_set_border_width(window, (uint)margin);
+        return window;
+    }
+
+    public static IntPtr Button(IntPtr window, string text, Action click)
+    {
+        var button = gtk_button_new_with_label(text);
+        On(window, button, "clicked", click);
+        return button;
+    }
+
+    public static IntPtr Row(int gap, params IntPtr[] controls)
+    {
+        var row = gtk_box_new(Horizontal, gap);
+        foreach (var control in controls)
+        {
+            gtk_container_add(row, control);
+        }
+        return row;
+    }
+
+    // A new line at a text view's end, brought into sight.
+    public static void Append(IntPtr view, string text)
+    {
+        var buffer = gtk_text_view_get_buffer(view);
+        var end = new TextPlace();
+        gtk_text_buffer_get_end_iter(buffer, ref end);
+        gtk_text_buffer_insert(buffer, ref end, text, -1);
+        gtk_text_view_scroll_to_iter(view, ref end, 0, 0, 0, 0);
+    }
+
+    // For a text with markup.
+    public static string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+    // GTK's own string, which it keeps.
+    public static string Marshal(IntPtr text) => System.Runtime.InteropServices.Marshal.PtrToStringUTF8(text) ?? "";
+
+    // --- questions, which wait for the answer; everything else goes on --------------
+
+    const int Ok = -5, Cancel = -6, Yes = -8;
+
+    // `parent`: zero for none.
+    public static void Tell(IntPtr parent, string text) => Question(parent, text, 0, 1, Ok);
+    public static bool Confirm(IntPtr parent, string text) => Question(parent, text, 0, 5, Ok) == Ok;
+    public static bool Ask(IntPtr parent, string text) => Question(parent, text, 2, 4, Yes) == Yes;
+
+    static int Question(IntPtr parent, string text, int type, int buttons, int enter)
+    {
+        if (loop_ is not { Stopped: false })
+        {
+            return Cancel; // the program is ending
+        }
+        const int modal = 1, goesWithParent = 2;
+        var dialog = gtk_message_dialog_new(parent, modal | goesWithParent, type, buttons, IntPtr.Zero);
+        gtk_message_dialog_set_markup(dialog, Escape(text));
+        gtk_window_set_title(dialog, "FrameBridge");
+        gtk_dialog_set_default_response(dialog, enter);
+        Asking.Push(dialog);
+        var answer = gtk_dialog_run(dialog);
+        Asking.Pop();
+        if (answer != Gone)
+        {
+            gtk_widget_destroy(dialog);
+        }
+        return answer;
+    }
+
+    const int Gone = -1; // destroyed, with its parent
+
+    // --- signals ----------------------------------------------------------------
 
     // `window`: whose end lets go of the handler.
     public static void On(IntPtr window, IntPtr widget, string signal, Action handler) =>
@@ -154,6 +282,27 @@ static class Gtk
             return taken ? 1 : 0;
         }));
 
+    // Esc, where nothing in the window wanted it.
+    public static void OnEscape(IntPtr window, Action handler) =>
+        Connect(window, window, "key-press-event", new EventSignal((_, happened, _) =>
+        {
+            gdk_event_get_keycode(happened, out var code);
+            if (code - 8 != 1)
+            {
+                return 0;
+            }
+            Guarded(handler);
+            return 1;
+        }), after: true);
+
+    // A link in a label's text.
+    public static void OnLink(IntPtr window, IntPtr label, Action handler) =>
+        Connect(window, label, "activate-link", new EventSignal((_, _, _) =>
+        {
+            Guarded(handler);
+            return 1;
+        }));
+
     public static void OnFocusOut(IntPtr window, IntPtr widget, Action handler) =>
         Connect(window, widget, "focus-out-event", new EventSignal((_, _, _) =>
         {
@@ -161,14 +310,14 @@ static class Gtk
             return 0;
         }));
 
-    static void Connect(IntPtr window, IntPtr widget, string signal, Delegate handler)
+    static void Connect(IntPtr window, IntPtr widget, string signal, Delegate handler, bool after = false)
     {
         if (!Handlers.TryGetValue(window, out var kept))
         {
             Handlers[window] = kept = new List<Delegate>();
         }
         kept.Add(handler);
-        g_signal_connect_data(widget, signal, handler, IntPtr.Zero, IntPtr.Zero, 0);
+        g_signal_connect_data(widget, signal, handler, IntPtr.Zero, IntPtr.Zero, after ? 1 : 0);
     }
 
     // After the window's destruction, not from within a handler of its.

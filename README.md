@@ -193,7 +193,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
   driver/       SteamVR driver for the Frame: the virtual keyboard and mouse, and the mouse laser
   pc/Core/      the PC side without the system: ssh link, capture rules, settings, setup, languages
   pc/FrameBridge/  the rest for Windows: hooks, clipboard, layouts, tray and windows
-  pc/FrameBridge.Linux/  the rest for Linux, still in the works: capture, KDE's layouts, the clipboard, the tray and the settings window
+  pc/FrameBridge.Linux/  the rest for Linux, still in the works: capture, KDE's layouts, the clipboard, the tray and the windows
   pc/linux-input/  framebridge-input, the system service that captures input on Linux
   pc/linux-clipboard/  framebridge-clipboard, the clipboard of a Linux desktop, with the agent's code
   pc/Tests/     checks of the core's rules
@@ -242,7 +242,7 @@ dotnet build .\pc\FrameBridge -c Release
 
 `-SelfTest` makes the agent create a virtual keyboard, grab it exclusively and check that a key press arrives; nothing is typed into applications. `-Unregister` takes the driver away again. A FrameBridge from `dotnet build` needs the .NET 8 Desktop Runtime.
 
-The Linux version isn't packaged yet, and setting up the Frame asks its questions in the terminal (`FrameBridge --setup`). Its tray icon has the same menu as on Windows but for the setup, and shows wherever the desktop has a tray; GNOME needs the AppIndicator extension. The settings window needs GTK 3, which most desktops have; the settings are in `~/.config/FrameBridge/settings.json`. Capture works (tried on Fedora with KDE), and so does the clipboard, in X11 sessions and on Wayland desktops that let programs watch it: KDE does, GNOME doesn't. Languages follow KDE's layouts and its keys for switching them; on other desktops the Frame keeps its own layout. It needs the .NET SDK, a compiler, cmake and headers: those of libinput and systemd for the service, whose script offers to install them, and those of xcb and Wayland for the clipboard (on Fedora `libxcb-devel wayland-devel`, on Ubuntu `libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev libwayland-dev`):
+The Linux version isn't packaged yet. Its tray icon has the same menu as on Windows, and shows wherever the desktop has a tray; GNOME needs the AppIndicator extension. The windows need GTK 3, which most desktops have; without it `FrameBridge --setup` asks its questions in the terminal. The settings are in `~/.config/FrameBridge/settings.json`. Capture works (tried on Fedora with KDE), and so does the clipboard, in X11 sessions and on Wayland desktops that let programs watch it: KDE does, GNOME doesn't. Languages follow KDE's layouts and its keys for switching them; on other desktops the Frame keeps its own layout. It needs the .NET SDK, a compiler, cmake and headers: those of libinput and systemd for the service, whose script offers to install them, and those of xcb and Wayland for the clipboard (on Fedora `libxcb-devel wayland-devel`, on Ubuntu `libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev libwayland-dev`):
 
 ```bash
 ./pc/linux-input/install.sh                        # the capture service, asks for the sudo password; --remove takes it away

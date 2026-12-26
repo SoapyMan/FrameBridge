@@ -46,20 +46,23 @@ sealed class UiLoop : SynchronizationContext
         wake_?.Invoke(Drain);
     }
 
-    // `run`, called on the UI thread, is a window toolkit's own loop; `wake`
-    // makes it call what it gets, on this thread.
+    // `run` is a window toolkit's own loop, which takes over once the current
+    // work is done; `wake` makes it call what it gets, on the UI thread. That
+    // works at once, for a loop within that work: a question to the user.
     public void RunWithin(Action run, Action<Action> wake)
     {
+        Post(_ =>
+        {
+            try
+            {
+                run();
+            }
+            finally
+            {
+                wake_ = null;
+            }
+        }, null);
         wake_ = wake;
-        wake(Drain); // for what came just before
-        try
-        {
-            run();
-        }
-        finally
-        {
-            wake_ = null;
-        }
     }
 
     void Drain()

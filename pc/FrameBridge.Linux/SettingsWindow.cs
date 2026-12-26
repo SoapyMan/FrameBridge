@@ -25,10 +25,8 @@ sealed class SettingsWindow
     public SettingsWindow(ISettingsActions actions, SynchronizationContext ui)
     {
         (actions_, ui_) = (actions, ui);
-        window_ = gtk_window_new(0);
-        gtk_window_set_resizable(window_, 0); // as large as what is in it
-        gtk_window_set_position(window_, 1);  // the screen's middle, where the desktop leaves that to us
-        gtk_container_set_border_width(window_, Margin);
+        window_ = NewWindow("", Margin);
+        OnEscape(window_, () => gtk_widget_destroy(window_));
         On(window_, window_, "destroy", () => ui_.Post(_ =>
         {
             actions_.PauseHotkeys(false);
@@ -133,15 +131,7 @@ sealed class SettingsWindow
 
     // --- layout ----------------------------------------------------------------
 
-    static IntPtr Row(params IntPtr[] controls)
-    {
-        var row = gtk_box_new(Horizontal, Gap);
-        foreach (var control in controls)
-        {
-            gtk_container_add(row, control);
-        }
-        return row;
-    }
+    static IntPtr Row(params IntPtr[] controls) => Gtk.Row(Gap, controls);
 
     static void Section(IntPtr column, string title, IntPtr only) => Section(column, title, ("", only));
 
@@ -195,12 +185,7 @@ sealed class SettingsWindow
         }
     }
 
-    IntPtr Button(string text, Action click)
-    {
-        var button = gtk_button_new_with_label(Ui.T(text));
-        On(window_, button, "clicked", click);
-        return button;
-    }
+    IntPtr Button(string text, Action click) => Gtk.Button(window_, Ui.T(text), click);
 
     IntPtr Check(string text, Func<Settings, bool> get, Action<bool> set, Func<Settings, bool>? enabled = null)
     {

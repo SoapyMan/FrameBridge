@@ -18,6 +18,7 @@ var tests = new (string Name, Action Run)[]
     ("the headset icon shows the battery", HeadsetIcons),
     ("d-bus types and hotkeys are split", BusTypes),
     ("the tray answers over d-bus", TrayOverBus),
+    ("a command runs in whatever terminal there is", Terminals),
     ("a copy goes to the frame, its own text doesn't come back", ClipboardEcho),
     ("private copies stay on the pc", ClipboardPrivate),
     ("a frame on the network can't name itself into ssh's arguments", NetworkNames),
@@ -287,6 +288,53 @@ static void BusTypes()
 
 // On the session bus there is, if any: CI makes one of its own. The icon
 // shows in a real tray for a moment.
+static void Terminals()
+{
+    Same("xdg-terminal-exec", Terminal.Choices(null).First()[0], "without a choice");
+    Same("/opt/kitty -1", string.Join(' ', Terminal.Choices("/opt/kitty -1").First()), "a known one, chosen with an option");
+    Same("mine -e", string.Join(' ', Terminal.Choices("mine").First()), "an unknown one");
+    if (!OperatingSystem.IsLinux())
+    {
+        return;
+    }
+    var folder = Directory.CreateTempSubdirectory("fb-terminals").FullName;
+    string[] Fake(string name, string body)
+    {
+        var path = Path.Combine(folder, name);
+        File.WriteAllText(path, "#!/bin/sh\n" + body + "\n");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return new[] { path, "-e" };
+    }
+    try
+    {
+        var words = Fake("words", "shift; exec \"$@\"");
+        var text = Fake("text", "exec sh -c \"$2\"");
+        var leaves = Fake("leaves", "shift; (sleep 0.5; \"$@\") & exit 0"); // a window of one that runs already
+        var fails = Fake("fails", "exit 1");
+        var ignores = Fake("ignores", "exit 0");
+        var missing = new[] { folder + "/missing" };
+        var output = folder + "/out";
+        bool Run(params string[][] terminals)
+        {
+            File.Delete(output);
+            return Terminal.RunAsync("sh", new[] { "-c", "printf '%s|' \"$@\" > \"$0\"", output, "it's", "a \"b\" $c", "" },
+                                     () => false, terminals, startSeconds: 1).GetAwaiter().GetResult();
+        }
+        foreach (var terminal in new[] { words, text, leaves })
+        {
+            Same(true, Run(missing, fails, terminal), terminal[0]);
+            Same("it's|a \"b\" $c||", File.ReadAllText(output), "the command's words from " + terminal[0]);
+        }
+        Same(true, Run(ignores, words), "after one that ran nothing");
+        Same(false, Run(missing, fails), "with none that works");
+        Same(0, Directory.GetFiles(Path.GetDirectoryName(Log.Path_)!, "terminal-*").Length, "scripts left behind");
+    }
+    finally
+    {
+        Directory.Delete(folder, true);
+    }
+}
+
 static void TrayOverBus()
 {
     if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS") is not { Length: > 0 })
