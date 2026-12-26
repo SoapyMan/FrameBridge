@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <iostream>
 #include <sys/wait.h>
+#include <unistd.h>
 
 using framebridge::CaptureClaim;
 
@@ -47,6 +48,43 @@ int main() {
         }
         CaptureClaim desk(path);
         check(desk.take(true), "an agent that died holds nothing");
+    }
+    for (const bool desk_first : {true, false}) {
+        CaptureClaim desk(path, ::getpid(), "a"), laptop(path, other, "b");
+        laptop.take(false);
+        laptop.drop();
+        // The headset goes on, both PCs capture by themselves.
+        if (desk_first) {
+            check(desk.take(true), "whoever comes first has it");
+            check(laptop.take(true) && desk.lost(), "until the PC used last comes");
+            check(!desk.take(true), "and not back");
+        } else {
+            check(laptop.take(true) && !desk.take(true) && !laptop.lost(), "the PC used last keeps it");
+        }
+        laptop.drop();
+        desk.drop();
+        desk.take(false);
+        check(!laptop.take(true) && !desk.lost(), "never from one captured by hand");
+        desk.drop();
+        check(laptop.take(true) && desk.take(true) && laptop.lost(), "now the other was the last");
+        desk.drop();
+        laptop.drop();
+        // The one used last may not capture at all.
+        check(laptop.take(true) && !laptop.lost(), "the other gets it when it stays away");
+        ::usleep(2100 * 1000);
+        check(!desk.take(true) && !laptop.lost(), "and keeps it from then on");
+    }
+    {
+        const pid_t gone = ::fork();
+        if (gone == 0) {
+            CaptureClaim before(path, ::getpid(), "a");
+            before.take(false);
+            before.drop();
+            ::_exit(0);
+        }
+        ::waitpid(gone, nullptr, 0);
+        CaptureClaim desk(path, ::getpid(), "a"), laptop(path, other, "b");
+        check(laptop.take(true) && desk.take(true) && laptop.lost(), "the PC used last connected anew");
     }
     CaptureClaim nowhere("/nonexistent/claim");
     check(nowhere.take(true) && !nowhere.lost(), "without the file as before");
