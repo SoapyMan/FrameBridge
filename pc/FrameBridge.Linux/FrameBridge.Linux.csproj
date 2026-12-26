@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Core\FrameBridge.Core.csproj" />
+    <InternalsVisibleTo Include="FrameBridge.Tests" />
   </ItemGroup>
 
 </Project>

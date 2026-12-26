@@ -1,26 +1,31 @@
 namespace FrameBridge;
 
-// The core's way to Linux. The clipboard and the desktop's layouts aren't
-// there yet: the Frame then keeps its own of both.
+// The core's way to Linux. The clipboard isn't there yet: the Frame keeps
+// its own.
 sealed class LinuxPlatform : IPlatform
 {
     readonly SynchronizationContext ui_;
+    readonly Settings settings_;
     readonly LinuxMouse mouse_ = new();
 
-    public LinuxPlatform(SynchronizationContext ui) => ui_ = ui;
+    public LinuxPlatform(SynchronizationContext ui, Settings settings) => (ui_, settings_) = (ui, settings);
 
-    public ILayouts Layouts { get; } = new NoLayouts();
-    public IDisposable CaptureKeyboard(KeyRouter router) => new InputService(router, mouse_, ui_);
+    public ILayouts Layouts { get; } = new KdeLayouts();
+
+    public IDisposable CaptureKeyboard(KeyRouter router)
+    {
+        // Unless the user set another, the keys that switch languages here.
+        // Not saved, so that a change in KDE counts at the next start.
+        if (settings_.LanguageHotkey == new Settings().LanguageHotkey && KdeLayouts.Hotkey() is { } hotkey)
+        {
+            router.SetLanguageHotkey(hotkey);
+        }
+        return new InputService(router, mouse_, ui_);
+    }
+
     public IMouseCapture CaptureMouse() => mouse_;
     public IClipboard OpenClipboard() => new NoClipboard();
     public int KeyCode(string name) => KeyTable.ByName(name);
-
-    sealed class NoLayouts : ILayouts
-    {
-        public IReadOnlyList<KeyboardLayout> Installed() => Array.Empty<KeyboardLayout>();
-        public KeyboardLayout? Current() => null;
-        public void Activate(KeyboardLayout layout) { }
-    }
 
     sealed class NoClipboard : IClipboard
     {

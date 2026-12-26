@@ -36,7 +36,7 @@ static class Program
     {
         Log.Write("FrameBridge started");
         var shell = new ConsoleShell();
-        var platform = new LinuxPlatform(loop);
+        var platform = new LinuxPlatform(loop, settings);
         settings.CaptureHotkey = Usable(settings.CaptureHotkey, Settings.DefaultCaptureHotkey, platform);
         settings.MouseVrHotkey = Usable(settings.MouseVrHotkey, Settings.DefaultMouseVrHotkey, platform);
         shell.ShowHotkeys(settings);

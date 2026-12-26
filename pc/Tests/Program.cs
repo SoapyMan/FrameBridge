@@ -12,6 +12,8 @@ var tests = new (string Name, Action Run)[]
     ("fake keys are nobody's", FakeKeys),
     ("the platform learns of hotkeys and capture", RouterChanges),
     ("hotkeys are read from text", HotkeyText),
+    ("kde's layouts are read", KdeLayoutList),
+    ("kde's keys for switching languages are read", KdeLanguageKeys),
     ("a copy goes to the frame, its own text doesn't come back", ClipboardEcho),
     ("private copies stay on the pc", ClipboardPrivate),
     ("waiting mouse moves are joined, keys keep their order", Batches),
@@ -162,6 +164,33 @@ static void HotkeyText()
         return;
     }
     throw new Exception("one without a key was accepted");
+}
+
+static void KdeLayoutList()
+{
+    const string answer = """{"type":"a(sss)","data":[[["us","","English (US)"],["ru","рус","Russian"],["de","",""]]]}""";
+    var plain = KdeLayouts.ParseList(answer, "");
+    Same(3, plain.Count, "three layouts");
+    Same(new KeyboardLayout(0, "us", "US"), plain[0], "one without a label");
+    Same(new KeyboardLayout(1, "ru", "РУС"), plain[1], "one with a label");
+    var chosen = KdeLayouts.ParseList(answer, "[Layout]\nLayoutList=us,ru,de\nVariantList=,phonetic,\n");
+    Same("us", chosen[0].Xkb, "no variant");
+    Same("ru(phonetic)", chosen[1].Xkb, "a variant");
+    Same("de", chosen[2].Xkb, "an empty variant at the end");
+    Same("ru", KdeLayouts.ParseList(answer, "[Layout]\nLayoutList=us,fr\nVariantList=,azerty\n")[1].Xkb, "another list's variant");
+    Same(1, KdeLayouts.ParseIndex("""{"type":"u","data":[1]}"""), "the current one");
+}
+
+static void KdeLanguageKeys()
+{
+    static string Keys(string keys) => $"[kwin]\nSwitch to Next Keyboard Layout=Alt+Shift,none,\n\n" +
+                                       $"[KDE Keyboard Layout Switcher]\nSwitch to Next Keyboard Layout={keys},Meta+Alt+K,Next\n";
+    Same("ctrl+shift", KdeLayouts.ParseHotkey(Keys("Ctrl+Shift"), ""), "ctrl+shift");
+    Same("alt+shift", KdeLayouts.ParseHotkey(Keys("Alt+Shift"), ""), "alt+shift");
+    Same("win+space", KdeLayouts.ParseHotkey(Keys(@"Meta+Alt+K\tMeta+Space"), ""), "the second of two");
+    Same(null, KdeLayouts.ParseHotkey(Keys("Meta+Alt+K"), ""), "one the router doesn't know");
+    Same("ctrl+shift", KdeLayouts.ParseHotkey(Keys("none"), "[Layout]\nOptions=caps:none,grp:ctrl_shift_toggle\n"), "xkb's own");
+    Same(null, KdeLayouts.ParseHotkey("", ""), "no kde");
 }
 
 static void ClipboardEcho()

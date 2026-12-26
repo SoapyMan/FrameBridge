@@ -193,7 +193,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
   driver/       SteamVR driver for the Frame: the virtual keyboard and mouse, and the mouse laser
   pc/Core/      the PC side without the system: ssh link, capture rules, settings, setup, languages
   pc/FrameBridge/  the rest for Windows: hooks, clipboard, layouts, tray and windows
-  pc/FrameBridge.Linux/  the rest for Linux, still in the works: capture only, in a terminal
+  pc/FrameBridge.Linux/  the rest for Linux, still in the works: capture and KDE's layouts, in a terminal
   pc/linux-input/  framebridge-input, the system service that captures input on Linux
   pc/Tests/     checks of the core's rules
   packaging/    the Frame's AppImage and the PC's installer (build.ps1 in frame/ and windows/), icons
@@ -241,7 +241,7 @@ dotnet build .\pc\FrameBridge -c Release
 
 `-SelfTest` makes the agent create a virtual keyboard, grab it exclusively and check that a key press arrives; nothing is typed into applications. `-Unregister` takes the driver away again. A FrameBridge from `dotnet build` needs the .NET 8 Desktop Runtime.
 
-The Linux version isn't packaged yet and has no tray, windows, clipboard or languages; capture works (tried on Fedora with KDE). It needs the .NET SDK, and the service a compiler, cmake and the headers of libinput and systemd, which its script offers to install:
+The Linux version isn't packaged yet and has no tray, windows or clipboard; capture works (tried on Fedora with KDE). Languages follow KDE's layouts and its keys for switching them; on other desktops the Frame keeps its own layout. It needs the .NET SDK, and the service a compiler, cmake and the headers of libinput and systemd, which its script offers to install:
 
 ```bash
 ./pc/linux-input/install.sh                        # the capture service, asks for the sudo password; --remove takes it away
