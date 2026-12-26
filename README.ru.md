@@ -197,7 +197,8 @@ FrameBridge живёт в трее. Его значок, шлем, серый б
   pc/linux-input/  framebridge-input, системная служба захвата ввода для Linux
   pc/linux-clipboard/  framebridge-clipboard, буфер обмена рабочего стола Linux на коде агента
   pc/Tests/     проверки правил из Core
-  packaging/    AppImage для Frame и установщик для ПК (build.ps1 в frame/ и windows/), значки
+  packaging/    AppImage для Frame и установщик для ПК (build.ps1 в frame/ и windows/), значки,
+                пункт меню приложений в Linux (linux/)
   tools/        agent_probe.py: проверка агента с ПК, ничего не печатает; trim_font.py: уменьшает шрифт плашек
   docs/         protocol.md (формат обмена), commit_messages.md (правила коммитов)
   third_party/  заголовки OpenVR (BSD), шрифт Roboto (Apache 2.0) и лицензия рантайма AppImage (MIT)
@@ -242,13 +243,14 @@ dotnet build .\pc\FrameBridge -c Release
 
 С `-SelfTest` агент создаёт виртуальную клавиатуру, эксклюзивно её захватывает и проверяет, что нажатие доходит; в приложения ничего не печатается. `-Unregister` убирает драйвер обратно. FrameBridge из `dotnet build` нужен .NET 8 Desktop Runtime.
 
-Версия для Linux пока без пакета. У значка в трее то же меню, что и в Windows; он виден везде, где у рабочего стола есть трей, а GNOME нужно расширение AppIndicator. Окнам нужен GTK 3, он есть почти в любом рабочем столе; без него `FrameBridge --setup` задаёт вопросы в терминале. Плашка на экране видна в сеансах X11, а на Wayland — если у рабочего стола есть для неё слои (у KDE есть, у GNOME нет) и установлен gtk-layer-shell (в Fedora `gtk-layer-shell`, в Ubuntu `libgtk-layer-shell0`); иначе вместо неё приходит уведомление. Настройки лежат в `~/.config/FrameBridge/settings.json`. Захват работает (проверен на Fedora с KDE), буфер обмена тоже: в сеансах X11 и на рабочих столах Wayland, которые разрешают программам за ним следить. KDE разрешает, GNOME — нет. Язык берётся из раскладок KDE и переключается теми же клавишами, что и там; с другими рабочими столами у Frame остаётся своя раскладка. Нужны .NET SDK, компилятор, cmake и заголовки: службе — libinput и systemd, их предложит поставить её скрипт, а буферу обмена — xcb и Wayland (в Fedora `libxcb-devel wayland-devel`, в Ubuntu `libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev libwayland-dev`):
+Версия для Linux пока без пакета. У значка в трее то же меню, что и в Windows; он виден везде, где у рабочего стола есть трей, а GNOME нужно расширение AppIndicator. Окнам нужен GTK 3, он есть почти в любом рабочем столе; без него `FrameBridge --setup` задаёт вопросы в терминале. Плашка на экране видна в сеансах X11, а на Wayland — если у рабочего стола есть для неё слои (у KDE есть, у GNOME нет) и установлен gtk-layer-shell (в Fedora `gtk-layer-shell`, в Ubuntu `libgtk-layer-shell0`); иначе вместо неё приходит уведомление. «Запускать при входе в систему» в настройках добавляет FrameBridge в автозапуск рабочего стола. Настройки лежат в `~/.config/FrameBridge/settings.json`. Захват работает (проверен на Fedora с KDE), буфер обмена тоже: в сеансах X11 и на рабочих столах Wayland, которые разрешают программам за ним следить. KDE разрешает, GNOME — нет. Язык берётся из раскладок KDE и переключается теми же клавишами, что и там; с другими рабочими столами у Frame остаётся своя раскладка. Нужны .NET SDK, компилятор, cmake и заголовки: службе — libinput и systemd, их предложит поставить её скрипт, а буферу обмена — xcb и Wayland (в Fedora `libxcb-devel wayland-devel`, в Ubuntu `libxcb1-dev libxcb-xfixes0-dev libxcb-res0-dev libwayland-dev`):
 
 ```bash
 ./pc/linux-input/install.sh                        # служба захвата, спросит пароль sudo; --remove её удаляет
 dotnet build pc/FrameBridge.Linux -c Release -o ~/framebridge
 cmake -S pc/linux-clipboard -B build/clipboard && cmake --build build/clipboard
 cmake --install build/clipboard --prefix ~/framebridge  # буфер обмена, рядом с FrameBridge
+./packaging/linux/install-desktop.sh ~/framebridge     # меню приложений и значок окон; --remove убирает их
 ~/framebridge/FrameBridge --setup                  # один раз: найти Frame и подключиться к нему
 ~/framebridge/FrameBridge                          # Ctrl+Super+F включает захват, Ctrl+Super+M — «Мышь в VR»
 ```

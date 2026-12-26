@@ -144,6 +144,7 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
         bus?.Call("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
                    "susssasa{sv}i", "FrameBridge", 0, "", title, plain, Array.Empty<string>(), new[]
                    {
+                       new object[] { "desktop-entry", new Variant("s", "framebridge") },
                        new object[] { "image-data", new Variant("(iiibiiay)", new object[] { 64, 64, 64 * 4, true, 8, 4, icon.Pixels }) },
                    }, milliseconds);
     }
@@ -204,7 +205,7 @@ sealed class ConsoleShell : IShell, IIndicator, IDisposable
         return true;
     }
 
-    public void SetAutostart(bool on) { }
+    public void SetAutostart(bool on) => Autostart.Set(on);
 
     public void LanguageChanged()
     {

@@ -19,6 +19,7 @@ var tests = new (string Name, Action Run)[]
     ("d-bus types and hotkeys are split", BusTypes),
     ("the tray answers over d-bus", TrayOverBus),
     ("a command runs in whatever terminal there is", Terminals),
+    ("autostart names the program as desktops read it", AutostartEntry),
     ("a copy goes to the frame, its own text doesn't come back", ClipboardEcho),
     ("private copies stay on the pc", ClipboardPrivate),
     ("a frame on the network can't name itself into ssh's arguments", NetworkNames),
@@ -286,8 +287,14 @@ static void BusTypes()
     Same("Control Super F", string.Join(' ', Tray.Shortcut("Ctrl+Super+F")), "a hotkey");
 }
 
-// On the session bus there is, if any: CI makes one of its own. The icon
-// shows in a real tray for a moment.
+static void AutostartEntry()
+{
+    static string Exec(string program) => Autostart.Entry(program).Split('\n').Single(line => line.StartsWith("Exec="));
+    Same("Exec=\"/opt/frame bridge/FrameBridge\"", Exec("/opt/frame bridge/FrameBridge"), "a space");
+    Same("Exec=\"/a%%b/FrameBridge\"", Exec("/a%b/FrameBridge"), "a percent sign");
+    Same("Exec=\"/a\\\\$b/\\\\\"c/\\\\\\\\d\"", Exec("/a$b/\"c/\\d"), "a dollar, a quote and a backslash");
+}
+
 static void Terminals()
 {
     Same("xdg-terminal-exec", Terminal.Choices(null).First()[0], "without a choice");
@@ -335,6 +342,8 @@ static void Terminals()
     }
 }
 
+// On the session bus there is, if any: CI makes one of its own. The icon
+// shows in a real tray for a moment.
 static void TrayOverBus()
 {
     if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS") is not { Length: > 0 })

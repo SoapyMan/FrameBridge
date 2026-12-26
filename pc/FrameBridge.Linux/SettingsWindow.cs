@@ -97,6 +97,7 @@ sealed class SettingsWindow
         var tags = Ui.Available.Select(language => language.Tag).Prepend("").ToArray();
         var system = Ui.Available.FirstOrDefault(language => language.Tag == Ui.SystemTag).Name ?? "English";
         Section(right, "settings.group.general",
+            ("", Check("menu.autostart", _ => Autostart.Enabled, actions_.SetAutostart)),
             ("menu.ui_language", List(Ui.Available.Select(language => language.Name).Prepend(Ui.T("menu.ui_language.system", system)),
                                       settings => Array.IndexOf(tags, settings.UiLanguage),
                                       // The window is built again in the new language: after this handler.

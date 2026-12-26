@@ -27,6 +27,7 @@ static class Gtk
     [DllImport(Library)] static extern int gtk_dialog_run(IntPtr dialog);
     [DllImport(Library)] static extern void gtk_dialog_set_default_response(IntPtr dialog, int answer);
     [DllImport(Library)] static extern void gtk_dialog_response(IntPtr dialog, int answer);
+    [DllImport(Library)] static extern void gtk_window_set_default_icon_name([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
     [DllImport(Library)] static extern IntPtr gtk_css_provider_new();
     [DllImport(Library)] static extern int gtk_css_provider_load_from_data(IntPtr provider, [MarshalAs(UnmanagedType.LPUTF8Str)] string css, nint length, IntPtr noError);
     [DllImport(Library)] static extern void gtk_style_context_add_provider_for_screen(IntPtr screen, IntPtr provider, uint priority);
@@ -197,6 +198,8 @@ static class Gtk
                 g_set_prgname("framebridge"); // the window's name for the desktop, before it opens one
                 if (gtk_init_check(IntPtr.Zero, IntPtr.Zero) != 0)
                 {
+                    // For X11. Wayland desktops take it from framebridge.desktop.
+                    gtk_window_set_default_icon_name("framebridge");
                     var style = gtk_css_provider_new();
                     gtk_css_provider_load_from_data(style, Style, -1, IntPtr.Zero);
                     gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), style, AboveTheme);

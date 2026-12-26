@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=FrameBridge
+Comment=The PC's keyboard, mouse and clipboard on the Steam Frame
+Comment[ru]=Клавиатура, мышь и буфер обмена ПК на Steam Frame
+Exec=framebridge
+Icon=framebridge
+Categories=Utility;
+Terminal=false
+StartupNotify=false
+StartupWMClass=framebridge
