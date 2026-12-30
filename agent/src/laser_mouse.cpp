@@ -96,7 +96,7 @@ bool LaserMouse::command(const std::string& line) {
 }
 
 void LaserMouse::show() {
-    if (!shown_) {
+    if (!shown_ && seconds_now() >= hidden_until_) {
         shown_ = command("show 1") && command("center");
         // SteamVR sees the controller connected a few frames later.
         next_check_ = seconds_now() + 0.2;
@@ -125,6 +125,8 @@ void LaserMouse::move(int dx, int dy) {
 // and not the pointer, and before a left-button press. With no answer from
 // SteamVR it never asks. A dashboard that closed during a drag leaves
 // SteamVR deaf to that: then the driver connects a helper hand for a moment.
+// Where that didn't help either, the laser goes for a moment and the helper
+// comes again, as when the wearer captures anew.
 void LaserMouse::take_pointer() {
     if (!is_pointer_ || !shown_ || !held_.empty()) {
         return;
@@ -145,10 +147,19 @@ void LaserMouse::take_pointer() {
         std::cerr << "framebridge-agent: laser takes the pointer\n";
         next_tap_ = now + 1; // SteamVR answers the next check before it has switched
         command("take");
-        if (refused_++ > 0 && now >= next_nudge_ && is_lost_ && is_lost_()) {
-            std::cerr << "framebridge-agent: the pointer is lost, a helper frees it\n";
-            next_nudge_ = now + 5;
-            command("nudge");
+        if (refused_++ > 0 && is_lost_ && is_lost_()) {
+            if (now >= next_nudge_) {
+                std::cerr << "framebridge-agent: the pointer is lost, a helper frees it\n";
+                next_nudge_ = now + 5;
+                next_return_ = now + 1.5;
+                command("nudge");
+            } else if (now >= next_return_) {
+                std::cerr << "framebridge-agent: the pointer is still lost, the laser comes anew\n";
+                next_nudge_ = 0; // the helper again, at the next take
+                command("show 0");
+                shown_ = false;
+                hidden_until_ = now + 0.3; // SteamVR has to see it gone
+            }
         }
     } else if (pointer != false) {
         refused_ = 0; // ours, or the dashboard is closed

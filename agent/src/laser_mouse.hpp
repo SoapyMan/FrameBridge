@@ -46,6 +46,8 @@ class LaserMouse : public MouseSink {
     std::function<bool()> is_lost_;
     int wheel_rest_{};
     double next_check_{}, next_tap_{}, next_nudge_{};
+    double next_return_{};  // when a laser the helper didn't help is shown anew
+    double hidden_until_{}; // not shown before that, so SteamVR sees it gone
     int refused_{}; // takes in a row that SteamVR didn't answer
     int last_seen_{-2}; // last pointer check, for the log
     int fd_{-1};
