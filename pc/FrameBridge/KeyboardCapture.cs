@@ -98,8 +98,9 @@ sealed class KeyboardCapture : IDisposable
         {
             return false;
         }
-        var extended = (key.flags & LLKHF_EXTENDED) != 0;
         var scan = key.scanCode & 0xFF;
+        // Windows marks the real right Shift extended here, though it has no E0.
+        var extended = (key.flags & LLKHF_EXTENDED) != 0 && scan != 0x36;
         return router_.Take(new KeyStroke(
             key.vkCode,
             scan | (extended ? 0x100 : 0) | (key.vkCode << 16),
@@ -107,7 +108,7 @@ sealed class KeyboardCapture : IDisposable
             (key.flags & LLKHF_UP) != 0,
             // The keyboard driver's own fake Shift around navigation keys, and
             // the Ctrl Windows adds to AltGr, are not keys.
-            Fake: (key.scanCode & 0x200) != 0 || (extended && scan is 0x2A or 0x36)));
+            Fake: (key.scanCode & 0x200) != 0 || (extended && scan == 0x2A)));
     }
 
     public void Dispose()
