@@ -129,6 +129,10 @@ The low battery warnings show in the headset too, for 5 seconds, or as soon as y
 
 "Remind me when the headset is off for … minutes but awake" (on by default) tells you once that a headset you took off is still running on its battery: 5 minutes after it should have gone to sleep, or after 10 minutes if automatic sleep is off.
 
+### SteamVR streaming
+
+While SteamVR runs on the PC and streams to the Frame, it sends the PC's sound to the headset, also when the headset is off. "Play sound on the PC while the headset is off" (off by default) brings it back to the output the PC used before SteamVR when you take the headset off, and to the headset when you put it on again. An output you choose yourself meanwhile stays. FrameBridge remembers that output when it sees it, so the first time turn the setting on before starting SteamVR. An app that chooses its output only once, when it starts, may not follow. Windows only.
+
 ### Clipboard
 
 The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → PC only" or "Don't sync".
@@ -163,6 +167,7 @@ The "Clipboard" setting: "Both ways" (default), "PC → Frame only", "Frame → 
 | `CaptureIndicator` | `Overlay` | `Overlay` (banner), `Notification`, `Off` (tray icon only) |
 | `IndicatorPosition` | `TopCenter` | `TopCenter`, `BottomCenter`, `TopRight`, `BottomRight` |
 | `VrBanner` | `true` | the banner in the headset too |
+| `SoundFollowsHeadset` | `false` | sound back on the PC while the headset is off |
 | `AutoSleep`, `AutoSleepMinutes` | `true`, `15` | putting the Frame to sleep when the headset is off and on battery, and after how long |
 | `BatteryNotify`, `BatteryLowPercent` | `true`, `20` | notifications about the Frame's battery, and the first warning's percentage |
 | `AwakeReminder`, `AwakeReminderMinutes` | `true`, `10` | the reminder that the headset is off but awake, and after how long |

@@ -18,6 +18,7 @@ sealed class Bridge : ISettingsActions, IDisposable
     readonly IClipboard clipboardPort_;
     readonly ClipboardSync clipboard_;
     readonly BatteryWatch battery_ = new();
+    readonly HeadsetSound? sound_;
     // Looks whether the headset was left awake; the alerts about the charge
     // come with the agent's reports instead.
     readonly UiTimer batteryTimer_;
@@ -40,8 +41,14 @@ sealed class Bridge : ISettingsActions, IDisposable
         shell_ = shell;
         ui_ = ui;
         link_ = new AgentLink(() => settings_);
+        if (platform_.Sound is { } outputs)
+        {
+            sound_ = new HeadsetSound(outputs, settings_.SoundOutputs, settings_.Save);
+            ObserveSound();
+        }
         batteryTimer_ = new UiTimer(ui_, TimeSpan.FromSeconds(15), () =>
         {
+            ObserveSound();
             if (settings_.AwakeReminder && battery_.LeftAwake(DateTime.UtcNow))
             {
                 NotifyBattery(BatteryAlert.LeftAwake);
@@ -112,6 +119,14 @@ sealed class Bridge : ISettingsActions, IDisposable
         });
         link_.ClipboardReceived += text => Post(() => clipboard_.FromFrame(text));
         keyboard_ = platform_.CaptureKeyboard(keys_); // last: from here on keys arrive
+    }
+
+    void ObserveSound()
+    {
+        if (settings_.SoundFollowsHeadset)
+        {
+            sound_?.Observe();
+        }
     }
 
     void Post(Action action) => ui_.Post(_ => action(), null);
@@ -587,7 +602,19 @@ sealed class Bridge : ISettingsActions, IDisposable
         // A reconnection repeats what was known: only a headset last seen
         // off, never seen or long out of reach (asleep) has just gone on.
         var wentOn = worn && (lastWorn_ != true || DateTime.UtcNow - lostAt_ > TimeSpan.FromMinutes(1));
+        var wentOff = !worn && lastWorn_ == true;
         lastWorn_ = worn;
+        if (settings_.SoundFollowsHeadset)
+        {
+            if (wentOff)
+            {
+                sound_?.HeadsetWentOff();
+            }
+            else if (worn)
+            {
+                sound_?.HeadsetWentOn();
+            }
+        }
         battery_.OnHeadset(worn, DateTime.UtcNow);
         lostAt_ = DateTime.MaxValue;
         headsetOff_ = !worn;
@@ -620,6 +647,15 @@ sealed class Bridge : ISettingsActions, IDisposable
         {
             OfferSetup("offer.update");
         }
+    }
+
+    public void SetSoundFollowsHeadset(bool on)
+    {
+        settings_.SoundFollowsHeadset = on;
+        settings_.Save();
+        sound_?.Forget();
+        ObserveSound();
+        shell_.Update();
     }
 
     public void SetUiLanguage(string tag)

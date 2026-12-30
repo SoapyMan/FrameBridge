@@ -15,6 +15,8 @@ interface IPlatform
     // The code KeyRouter gets for the key with this name ("F12"), as in
     // System.Windows.Forms.Keys. Throws FormatException or ArgumentException.
     int KeyCode(string name);
+    // Null where sound can't follow the headset.
+    ISoundOutputs? Sound { get; }
     // Whether the screen is locked: nobody is at this PC then.
     bool Locked { get; }
 }

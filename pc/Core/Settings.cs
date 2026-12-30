@@ -90,6 +90,11 @@ sealed class Settings
     public int AwakeAfterMinutes => AutoSleep ? AutoSleepMinutes + 5 : Math.Max(1, AwakeReminderMinutes);
     // The capture banner in the headset too, below the wearer's gaze.
     public bool VrBanner { get; set; } = true;
+    // While SteamVR plays in the headset: sound comes back to the PC's own
+    // output when the headset goes off, and returns with it. Windows only.
+    public bool SoundFollowsHeadset { get; set; }
+    // Where it comes back to, noted by FrameBridge itself: Windows' ids.
+    public Dictionary<SoundRole, string> SoundOutputs { get; set; } = new();
 
     // Linux switches to another text console on Ctrl+Alt+F1…F12.
     [JsonIgnore]

@@ -164,6 +164,8 @@
   "banner.screenshot.clipboard": "On the PC's clipboard",
   "banner.screenshot.file": "Saved to a file on the PC",
   "banner.screenshot.failed": "No picture taken",
+  "settings.group.streaming": "SteamVR streaming from this PC",
+  "settings.sound": "Play sound on the PC while the headset is off",
   "settings.group.battery": "Frame battery",
   "settings.battery.notify": "Notify about the battery",
   "settings.battery.low": "First warning at",

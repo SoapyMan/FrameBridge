@@ -44,6 +44,7 @@ sealed class SettingsWindow : Form
     Label sleepMinutesText_ = new();
     ComboBox uiLanguage_ = Choice();
     CheckBox autostart_ = new();
+    CheckBox sound_ = new();
 
     List<string> uiTags_ = new();
 
@@ -96,6 +97,7 @@ sealed class SettingsWindow : Form
         sleepMinutesText_ = new Label { AutoSize = true, Margin = new Padding(3, 7, 3, 3) };
         uiLanguage_ = Choice();
         autostart_ = new CheckBox { AutoSize = true, Text = Ui.T("menu.autostart") };
+        sound_ = new CheckBox { AutoSize = true, Text = Ui.T("settings.sound") };
 
         // Two columns: in one the window is taller than a laptop's screen.
         var left = Column();
@@ -166,6 +168,8 @@ sealed class SettingsWindow : Form
             Labeled("settings.battery.sleep_after", Row(sleepMinutes_, sleepMinutesText_)),
             awakeReminder_));
 
+        right.Controls.Add(Group("settings.group.streaming", sound_));
+
         var system = Ui.Available.FirstOrDefault(language => language.Tag == Ui.SystemTag).Name ?? "English";
         uiTags_ = new List<string> { "" };
         uiLanguage_.Items.Add(Ui.T("menu.ui_language.system", system));
@@ -231,6 +235,7 @@ sealed class SettingsWindow : Form
             sleepMinutes_.Enabled = settings.AutoSleep;
             sleepMinutesText_.Text = Ui.T("settings.battery.minutes", settings.AutoSleepMinutes);
             uiLanguage_.SelectedIndex = Math.Max(0, uiTags_.IndexOf(settings.UiLanguage));
+            sound_.Checked = settings.SoundFollowsHeadset;
             autostart_.Checked = Autostart.Enabled;
         }
         finally
@@ -299,6 +304,7 @@ sealed class SettingsWindow : Form
             // The window is rebuilt in the new language: after this handler.
             BeginInvoke(() => actions_.SetUiLanguage(tag));
         });
+        When(sound_, () => actions_.SetSoundFollowsHeadset(sound_.Checked));
         When(autostart_, () => actions_.SetAutostart(autostart_.Checked));
     }
 

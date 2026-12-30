@@ -25,6 +25,7 @@ var tests = new (string Name, Action Run)[]
     ("a copy goes to the frame, its own text doesn't come back", ClipboardEcho),
     ("private copies stay on the pc", ClipboardPrivate),
     ("a frame on the network can't name itself into ssh's arguments", NetworkNames),
+    ("sound leaves the headset with the wearer and comes back", SoundFollows),
     ("waiting mouse moves are joined, keys keep their order", Batches),
 };
 var failed = 0;
@@ -468,6 +469,73 @@ static void ClipboardPrivate()
     Same(1, sent.Count, "sent when asked");
 }
 
+static void SoundFollows()
+{
+    const SoundRole main = SoundRole.Console, calls = SoundRole.Communications;
+    // SteamVR started: the headset is the default, but for calls it always was.
+    (FakeSound, HeadsetSound) Playing()
+    {
+        var outputs = new FakeSound { Now = { [main] = "speakers", [calls] = "headset" } };
+        var sound = new HeadsetSound(outputs, new(), () => { });
+        sound.Observe();
+        outputs.Now[main] = "headset";
+        return (outputs, sound);
+    }
+
+    var (pc, follow) = Playing();
+    follow.HeadsetWentOff();
+    Same("speakers", pc.Now[main], "off the head");
+    Same("headset", pc.Now[calls], "a role without an output of the PC's");
+    follow.HeadsetWentOn();
+    Same("headset", pc.Now[main], "on the head");
+
+    (pc, follow) = Playing();
+    follow.HeadsetWentOff();
+    pc.Now[main] = "monitor";
+    follow.HeadsetWentOn();
+    Same("monitor", pc.Now[main], "the user chose another");
+
+    (pc, follow) = Playing();
+    follow.HeadsetWentOff();
+    pc.SteamVrRuns = false;
+    follow.HeadsetWentOn();
+    Same("speakers", pc.Now[main], "SteamVR ended meanwhile");
+
+    (pc, follow) = Playing();
+    follow.HeadsetWentOff();
+    pc.Gone.Add("speakers");
+    pc.Now[main] = "monitor";
+    follow.HeadsetWentOn();
+    Same("headset", pc.Now[main], "Windows chose, the speakers were unplugged");
+
+    (pc, follow) = Playing();
+    pc.Gone.Add("speakers");
+    follow.HeadsetWentOff();
+    Same("headset", pc.Now[main], "nowhere to go");
+
+    pc = new FakeSound { Now = { [main] = "headset" } };
+    var kept = new Dictionary<SoundRole, string>();
+    var saves = 0;
+    follow = new HeadsetSound(pc, kept, () => ++saves);
+    follow.HeadsetWentOff();
+    Same("headset", pc.Now[main], "started after SteamVR, never saw another output");
+
+    pc.Now[main] = "speakers";
+    follow.Observe();
+    follow.Observe();
+    Same(1, saves, "saved once");
+    pc.Now[main] = "headset";
+    follow = new HeadsetSound(pc, kept, () => ++saves);
+    follow.HeadsetWentOff();
+    Same("speakers", pc.Now[main], "started after SteamVR, known from the last run");
+
+    (pc, follow) = Playing();
+    follow.HeadsetWentOff();
+    follow.Forget();
+    follow.HeadsetWentOn();
+    Same("speakers", pc.Now[main], "switched off meanwhile");
+}
+
 static void Batches()
 {
     var batch = new FrameBatch();
@@ -529,4 +597,19 @@ sealed class FakeClipboard : IClipboard
 
     public bool SetPicture(byte[] png) => true;
     public void Dispose() { }
+}
+
+sealed class FakeSound : ISoundOutputs
+{
+    public Dictionary<SoundRole, string> Now { get; } = new();
+    public HashSet<string> Gone { get; } = new();
+    public string? Default(SoundRole role) => Now.GetValueOrDefault(role);
+    public bool SetDefault(SoundRole role, string id)
+    {
+        Now[role] = id;
+        return true;
+    }
+    public bool Usable(string id) => !Gone.Contains(id);
+    public bool IsHeadset(string id) => id == "headset";
+    public bool SteamVrRuns { get; set; } = true;
 }

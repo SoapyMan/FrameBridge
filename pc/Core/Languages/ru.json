@@ -164,6 +164,8 @@
   "banner.screenshot.clipboard": "В буфере обмена ПК",
   "banner.screenshot.file": "Сохранён в файл на ПК",
   "banner.screenshot.failed": "Снимок не получился",
+  "settings.group.streaming": "Стриминг SteamVR с этого ПК",
+  "settings.sound": "Возвращать звук на ПК, пока шлем снят",
   "settings.group.battery": "Батарея Frame",
   "settings.battery.notify": "Уведомлять о заряде",
   "settings.battery.low": "Первое предупреждение при",

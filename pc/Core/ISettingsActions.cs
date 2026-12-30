@@ -28,6 +28,7 @@ interface ISettingsActions
     void SetAwakeReminder(bool on);
     void SetAutoSleep(bool on);
     void SetAutoSleepMinutes(int minutes);
+    void SetSoundFollowsHeadset(bool on);
     void SetUiLanguage(string tag);
     void SetAutostart(bool on);
     void OpenSetup();

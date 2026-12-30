@@ -10,6 +10,7 @@ sealed class LinuxPlatform : IPlatform
     public LinuxPlatform(SynchronizationContext ui, Settings settings) => (ui_, settings_) = (ui, settings);
 
     public ILayouts Layouts { get; } = new KdeLayouts();
+    public ISoundOutputs? Sound => null;
 
     public IDisposable CaptureKeyboard(KeyRouter router)
     {

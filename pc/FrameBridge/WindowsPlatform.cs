@@ -7,6 +7,7 @@ namespace FrameBridge;
 sealed class WindowsPlatform : IPlatform
 {
     public ILayouts Layouts { get; } = new Layouts();
+    public ISoundOutputs? Sound { get; } = new SoundOutputs();
     public IDisposable CaptureKeyboard(KeyRouter router) => new KeyboardCapture(router);
     public IMouseCapture CaptureMouse() => new MouseCapture();
     public IClipboard OpenClipboard() => new WindowsClipboard();

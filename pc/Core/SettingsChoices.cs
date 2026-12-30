@@ -91,6 +91,7 @@ sealed class PreviewSettingsActions : ISettingsActions
     public void SetAwakeReminder(bool on) => Set(() => Settings.AwakeReminder = on);
     public void SetAutoSleep(bool on) => Set(() => Settings.AutoSleep = on);
     public void SetAutoSleepMinutes(int minutes) => Set(() => Settings.AutoSleepMinutes = minutes);
+    public void SetSoundFollowsHeadset(bool on) => Set(() => Settings.SoundFollowsHeadset = on);
     public void SetUiLanguage(string tag) => Set(() => Settings.UiLanguage = tag);
     public void SetAutostart(bool on) { }
     public void OpenSetup() { }
