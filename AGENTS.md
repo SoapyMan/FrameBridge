@@ -45,6 +45,8 @@ commit, with the same structure, links and language switcher, and name interface
 - Packages: `packaging/frame` makes the AppImage (AppRun installs into the user's home only),
   `packaging/windows` the per-user Inno Setup installer; both go to `dist/`, which stays out of
   Git. `.github/workflows/build.yml` builds both on GitHub with the same scripts, without the Frame.
+  A pushed tag `v*` puts the packages into a draft release, with the annotated tag's message as notes
+  (`git tag -a v0.8.1 --cleanup=whitespace -F notes.md`, or Git drops the headings); the user publishes it.
   "Set up the Frame…" lets ssh itself ask for the Frame's password in its own console
   window: the helper never reads, logs or stores it.
 - Vendored code keeps its pinned revision and license (`third_party/`).
